@@ -50,6 +50,8 @@ data class Selection(
     val grammar: GrammarPoint? = null,
     /** Lectures corrigées par JMdict (indice du mot -> lecture), Kuromoji se trompant parfois. */
     val readings: Map<Int, String> = emptyMap(),
+    /** Traduction DeepL, demandée à la main (versions avec clé seulement). */
+    val translation: BubbleText? = null,
 )
 
 class ReaderViewModel(app: Application) : AndroidViewModel(app) {
@@ -283,6 +285,19 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (wrong) usual.firstOrNull()?.let { put(i, it) }
             }
+        }
+    }
+
+    /** Traduit la bulle sélectionnée (DeepL), dans la langue des explications. */
+    fun translate(lang: Lang) {
+        val sel = _selection.value ?: return
+        val text = (sel.text as? BubbleText.Done)?.text ?: return
+        if (sel.translation is BubbleText.Reading || sel.translation is BubbleText.Done) return
+        _selection.value = sel.copy(translation = BubbleText.Reading)
+        viewModelScope.launch {
+            val result = runCatching { DeepL.translate(text, lang) }
+                .fold({ BubbleText.Done(it) }, { BubbleText.Failed(it.message ?: it.toString()) })
+            _selection.update { if (it?.detection == sel.detection) it.copy(translation = result) else it }
         }
     }
 

@@ -43,6 +43,8 @@
     <string name="study_analyzing">Analyzing…</string>
     <string name="study_furigana">Furigana</string>
     <string name="study_copy">Copy</string>
+    <string name="study_translate">Translate</string>
+    <string name="study_translating">Translating…</string>
     <string name="study_tab_word">Word</string>
     <string name="study_tab_grammar">Grammar (%d)</string>
     <string name="study_word_hint">Tap a word in the sentence to see its reading, dictionary form, conjugation, definitions and kanji.</string>

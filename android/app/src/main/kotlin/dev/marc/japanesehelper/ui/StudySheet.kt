@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
@@ -92,6 +93,8 @@ fun StudySheet(
     onGrammar: (GrammarPoint) -> Unit,
     tagLabel: (String, Lang) -> String,
     onDismiss: () -> Unit,
+    /** Traduction DeepL de la bulle ; null dans les versions sans clé. */
+    onTranslate: ((Lang) -> Unit)? = null,
 ) {
     val lang = contentLang()
     val label: (String) -> String = { tagLabel(it, lang) }
@@ -122,7 +125,16 @@ fun StudySheet(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                         FilterChip(selected = furigana, onClick = { furigana = !furigana }, label = { Text(stringResource(R.string.study_furigana)) })
                         Spacer(Modifier.width(8.dp))
+                        if (onTranslate != null && selection.translation == null) {
+                            TextButton(onClick = { onTranslate(lang) }) { Text(stringResource(R.string.study_translate)) }
+                        }
                         TextButton(onClick = { clipboard.setText(AnnotatedString(text.text)) }) { Text(stringResource(R.string.study_copy)) }
+                    }
+                    when (val t = selection.translation) {
+                        null -> {}
+                        BubbleText.Reading -> Loading(stringResource(R.string.study_translating))
+                        is BubbleText.Done -> Text(t.text, fontSize = 18.sp, fontStyle = FontStyle.Italic, modifier = Modifier.padding(bottom = 8.dp))
+                        is BubbleText.Failed -> Text(stringResource(R.string.study_error, t.message), color = MaterialTheme.colorScheme.error)
                     }
                     if (analysis != null) {
                         TabRow(selectedTabIndex = tab) {

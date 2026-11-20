@@ -1,5 +1,9 @@
 import java.util.Properties
 
+val deeplKey: String = rootProject.file("local.properties").takeIf { it.exists() }
+    ?.let { f -> Properties().apply { f.inputStream().use { load(it) } }.getProperty("deepl.key") }
+    .orEmpty()
+
 plugins {
     id("com.android.application")
     kotlin("android")
@@ -19,6 +23,8 @@ android {
         versionName = "1.0"
         // Téléphones récents et émulateur Apple Silicon : évite d'embarquer 4 ABI d'ONNX Runtime
         ndk { abiFilters += "arm64-v8a" }
+        // Traduction des bulles par DeepL : seulement si deepl.key est dans local.properties (hors git)
+        buildConfigField("String", "DEEPL_KEY", "\"$deeplKey\"")
     }
 
     // Clé de publication (upload key) : android/keystore.properties, hors git.
@@ -53,7 +59,10 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     // Les modèles sont copiés tels quels dans filesDir au premier lancement
     androidResources { noCompress += listOf("onnx", "txt") }

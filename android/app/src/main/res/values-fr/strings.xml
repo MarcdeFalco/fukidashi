@@ -42,6 +42,8 @@
     <string name="study_analyzing">Analyse…</string>
     <string name="study_furigana">Furigana</string>
     <string name="study_copy">Copier</string>
+    <string name="study_translate">Traduire</string>
+    <string name="study_translating">Traduction…</string>
     <string name="study_tab_word">Mot</string>
     <string name="study_tab_grammar">Grammaire (%d)</string>
     <string name="study_word_hint">Touchez un mot de la phrase pour voir sa lecture, sa forme de dictionnaire, sa conjugaison, ses définitions et ses kanji.</string>

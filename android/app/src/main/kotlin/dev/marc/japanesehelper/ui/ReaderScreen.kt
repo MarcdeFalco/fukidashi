@@ -68,6 +68,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.marc.japanesehelper.R
 import dev.marc.japanesehelper.CapturedPages
+import dev.marc.japanesehelper.DeepL
 import dev.marc.japanesehelper.EInk
 import dev.marc.japanesehelper.PageSource
 import dev.marc.japanesehelper.ReaderViewModel
@@ -158,6 +159,7 @@ fun ReaderScreen(vm: ReaderViewModel, source: PageSource) {
                 onGrammar = vm::selectGrammar,
                 tagLabel = vm::tagLabel,
                 onDismiss = vm::clearSelection,
+                onTranslate = if (DeepL.available) vm::translate else null,
             )
         }
     }
