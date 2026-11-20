@@ -41,6 +41,10 @@ object Accelerators {
         OrtSession.SessionOptions().apply {
             setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
             setIntraOpNumThreads(threads)
+            // Sans arène, la mémoire des calculs est rendue après chaque appel : l'arène gardait
+            // ~900 Mo (pic de la détection) même appli en arrière-plan, de quoi étouffer une
+            // liseuse de 4 Go. Mesuré sur Snapdragon 662 : même vitesse.
+            if (backend == Backend.CPU) setCPUArenaAllocator(false)
             if (backend == Backend.NPU) {
                 prepareNpu(context)
                 // Journal détaillé (répartition NPU/CPU) : --es qnn "log=1" dans le test de vitesse
