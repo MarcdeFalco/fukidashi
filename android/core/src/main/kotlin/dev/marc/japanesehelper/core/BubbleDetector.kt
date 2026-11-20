@@ -32,7 +32,8 @@ class BubbleDetector(
     var lastTimings = Timings()
         private set
 
-    fun detect(image: RgbImage): List<Detection> {
+    /** [runOptions] permet d'interrompre le calcul depuis un autre thread (setTerminate). */
+    fun detect(image: RgbImage, runOptions: OrtSession.RunOptions? = null): List<Detection> {
         val t = Timings()
         lastTimings = t
         val prepStart = System.nanoTime()
@@ -53,7 +54,8 @@ class BubbleDetector(
 
         t.ms["prétraitement"] = (System.nanoTime() - prepStart) / 1e6
         val raw = OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(1, 3, SIZE.toLong(), SIZE.toLong())).use { tensor ->
-            t.measure("modèle") { session.run(mapOf(session.inputNames.first() to tensor)) }.use { result ->
+            val inputs = mapOf(session.inputNames.first() to tensor)
+            t.measure("modèle") { if (runOptions != null) session.run(inputs, runOptions) else session.run(inputs) }.use { result ->
                 val buf = (result[0] as OnnxTensor).floatBuffer
                 FloatArray(buf.remaining()).also { buf.get(it) }
             }

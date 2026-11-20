@@ -35,7 +35,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         if (savedInstanceState == null) openFrom(intent)
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+            // E-ink : toujours en clair, le thème sombre y est peu lisible et rémanent
+            val dark = isSystemInDarkTheme() && !EInk.isEInk
+            MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 val vm = vm
                 val source by vm.source.collectAsStateWithLifecycle()
                 val error by vm.error.collectAsStateWithLifecycle()

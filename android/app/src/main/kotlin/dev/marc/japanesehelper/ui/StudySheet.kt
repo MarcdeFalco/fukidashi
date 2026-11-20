@@ -25,6 +25,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.marc.japanesehelper.BubbleText
 import dev.marc.japanesehelper.DictEntry
+import dev.marc.japanesehelper.EInk
 import dev.marc.japanesehelper.KanjiInfo
 import dev.marc.japanesehelper.Selection
 import dev.marc.japanesehelper.Sense
@@ -98,7 +100,12 @@ fun StudySheet(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val clipboard = LocalClipboardManager.current
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheet,
+        // E-ink : pas de voile gris sur la page
+        scrimColor = if (EInk.isEInk) Color.Transparent else BottomSheetDefaults.ScrimColor,
+    ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).navigationBarsPadding()) {
             when (val text = selection.text) {
                 BubbleText.Reading -> Loading(stringResource(R.string.study_reading))

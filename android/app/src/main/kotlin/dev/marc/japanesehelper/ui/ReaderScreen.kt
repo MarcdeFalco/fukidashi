@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,10 +47,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.pointerInput
@@ -65,11 +68,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.marc.japanesehelper.R
 import dev.marc.japanesehelper.CapturedPages
+import dev.marc.japanesehelper.EInk
 import dev.marc.japanesehelper.PageSource
 import dev.marc.japanesehelper.ReaderViewModel
 import dev.marc.japanesehelper.core.Box as TextBox
 import dev.marc.japanesehelper.core.Detection
 import dev.marc.japanesehelper.core.TextKind
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 private val BubbleColor = Color(0xFF4FC3F7)
 private val FreeTextColor = Color(0xFFFFB74D)
@@ -90,13 +96,21 @@ fun ReaderScreen(vm: ReaderViewModel, source: PageSource) {
             vm.jumpDone()
         }
     }
+    LaunchedEffect(pager.currentPage) { vm.setCurrentPage(pager.currentPage) }
+    val scope = rememberCoroutineScope()
+    val isZoomed by rememberUpdatedState(zoomed)
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(Modifier.fillMaxSize().background(if (EInk.isEInk) Color.White else Color.Black)) {
         // Sens de lecture japonais : page suivante à gauche
         HorizontalPager(
             state = pager,
+            modifier = if (!EInk.isEInk) Modifier else Modifier.pointerInput(Unit) {
+                instantPageSwipe(isZoomed = { isZoomed }) { direction ->
+                    scope.launch { pager.scrollToPage((pager.currentPage + direction).coerceIn(0, source.pageCount - 1)) }
+                }
+            },
             reverseLayout = true,
-            userScrollEnabled = !zoomed,
+            userScrollEnabled = !zoomed && !EInk.isEInk,
             beyondViewportPageCount = 1,
             key = { it },
         ) { page ->
@@ -119,13 +133,13 @@ fun ReaderScreen(vm: ReaderViewModel, source: PageSource) {
         }
         Text(
             "${pager.currentPage + 1} / ${source.pageCount} · $status",
-            color = Color.White,
+            color = if (EInk.isEInk) Color.Black else Color.White,
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .padding(8.dp)
-                .background(Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.small)
+                .background(if (EInk.isEInk) Color.White else Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.small)
                 .padding(horizontal = 10.dp, vertical = 4.dp),
         )
 
@@ -231,6 +245,14 @@ private fun PageView(
                 )
                 for (det in detections) {
                     val (topLeft, rectSize) = fit.toContent(det.box)
+                    if (EInk.isEInk) {
+                        // Pas de couleurs ni de transparence en e-ink : traits noirs, pointillés hors bulles
+                        val width = (if (det == selected) 4.dp else 1.5.dp).toPx() / zoom
+                        val dashes = if (det.kind == TextKind.BUBBLE) null
+                            else PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx() / zoom, 4.dp.toPx() / zoom))
+                        drawRect(Color.Black, topLeft, rectSize, style = Stroke(width, pathEffect = dashes))
+                        continue
+                    }
                     val color = when {
                         det == selected -> SelectedColor
                         det.kind == TextKind.BUBBLE -> BubbleColor
@@ -243,6 +265,32 @@ private fun PageView(
         }
     }
 }
+
+/**
+ * E-ink : glisser horizontalement tourne la page d'un coup, sans l'animation du pager
+ * (chaque image intermédiaire redessinerait l'écran). [onSwipe] reçoit +1 pour la page
+ * suivante (glissement vers la droite, sens japonais), -1 pour la précédente.
+ * Le geste est consommé dès qu'il devient horizontal : la page n'y voit pas un toucher de bulle.
+ */
+private suspend fun PointerInputScope.instantPageSwipe(isZoomed: () -> Boolean, onSwipe: (Int) -> Unit) =
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        var swiping = false
+        var dx = 0f
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            // Pincement ou page zoomée : geste laissé à la page
+            if (event.changes.count { it.pressed } > 1 || isZoomed()) return@awaitEachGesture
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            val moved = change.position - down.position
+            if (!swiping && abs(moved.x) > viewConfiguration.touchSlop * 2 && abs(moved.x) > abs(moved.y) * 1.5f) swiping = true
+            if (swiping) {
+                dx = moved.x
+                event.changes.forEach { it.consume() }
+            }
+        } while (event.changes.any { it.pressed })
+        if (swiping && abs(dx) > 60.dp.toPx()) onSwipe(if (dx > 0) 1 else -1)
+    }
 
 /**
  * Pincer pour zoomer ; glisser pour se déplacer seulement si déjà zoomé.

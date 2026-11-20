@@ -88,7 +88,15 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     /** Dossier des photos de la séance en cours. */
     val capturesDir = java.io.File(app.cacheDir, "captures")
 
-    private val detecting = mutableSetOf<Int>()
+    /**
+     * Pages chargées en attente de détection, traitées une à une : la page affichée d'abord,
+     * puis la suivante. Sur un processeur lent (6 s par page), la page affichée n'attend pas
+     * ses voisines, et la suivante est prête quand on tourne la page.
+     */
+    private val pending = mutableMapOf<Int, Bitmap>()
+    private var detecting: Int? = null
+    private var detectJob: Job? = null
+    private var currentPage = 0
     private var ocrJob: Job? = null
 
     init {
@@ -111,8 +119,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { PageSource.open(getApplication(), uris) }
                 .onSuccess { newSource ->
                     _source.value?.close()
-                    detecting.clear()
-                    _detections.value = emptyMap()
+                    resetDetections()
                     _selection.value = null
                     _source.value = newSource
                 }
@@ -137,8 +144,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
             // Nouvelle séance : on oublie les photos précédentes
             capturesDir.listFiles()?.filter { it != file }?.forEach { it.delete() }
             _source.value?.close()
-            detecting.clear()
-            _detections.value = emptyMap()
+            resetDetections()
             listOf(file)
         }
         _selection.value = null
@@ -157,15 +163,52 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         _selection.value = null
     }
 
-    /** Lance la détection d'une page affichée, une seule fois. */
+    /** Page affichée : sa détection passe avant celle des autres pages. */
+    fun setCurrentPage(page: Int) {
+        currentPage = page
+    }
+
+    /** Demande la détection d'une page chargée, une seule fois. */
     fun detect(page: Int, bitmap: Bitmap) {
-        if (page in _detections.value || !detecting.add(page)) return
-        viewModelScope.launch {
-            runCatching { engine.detect(bitmap) }
+        if (page in _detections.value || page == detecting) return
+        pending[page] = bitmap
+        if (detectJob?.isActive != true) detectJob = viewModelScope.launch { detectPending() }
+    }
+
+    private suspend fun detectPending() {
+        while (true) {
+            // Page affichée, puis la suivante, puis les autres de la plus proche à la plus lointaine
+            val page = pending.keys.minByOrNull { p ->
+                when (p - currentPage) {
+                    0 -> 0
+                    1 -> 1
+                    else -> 1 + kotlin.math.abs(p - currentPage)
+                }
+            } ?: return
+            val ahead = page != currentPage
+            // Une page d'avance passe après la lecture de bulle en cours
+            if (ahead) ocrJob?.join()
+            val bitmap = pending.remove(page) ?: continue
+            detecting = page
+            runCatching { engine.detect(bitmap, interruptible = ahead) }
                 .onSuccess { dets -> _detections.update { it + (page to dets) } }
-                .onFailure { report(R.string.error_detect, it) }
-            detecting.remove(page)
+                .onFailure {
+                    when (it) {
+                        is kotlinx.coroutines.CancellationException -> throw it
+                        // Interrompue par une lecture de bulle : reprise ensuite
+                        is OcrEngine.Interrupted -> pending.putIfAbsent(page, bitmap)
+                        else -> report(R.string.error_detect, it)
+                    }
+                }
+            detecting = null
         }
+    }
+
+    private fun resetDetections() {
+        detectJob?.cancel()
+        pending.clear()
+        detecting = null
+        _detections.value = emptyMap()
     }
 
     fun read(page: Int, bitmap: Bitmap, detection: Detection) {

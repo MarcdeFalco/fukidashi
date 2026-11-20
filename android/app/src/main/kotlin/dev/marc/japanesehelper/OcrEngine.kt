@@ -85,9 +85,42 @@ class OcrEngine(private val context: Context, private val forceCpu: Boolean = fa
         return target
     }
 
-    suspend fun detect(page: Bitmap): List<Detection> = timed("Détection") { detector!!.detectBitmap(page) }
+    /** Calcul de la détection d'avance en cours, que [recognize] interrompt. */
+    @Volatile private var background: OrtSession.RunOptions? = null
+    @Volatile private var interrupted = false
 
-    suspend fun recognize(page: Bitmap, detection: Detection): String = timed("OCR") {
+    /** Détection d'avance interrompue au profit d'une lecture de bulle : à relancer plus tard. */
+    class Interrupted : Exception("détection interrompue")
+
+    /**
+     * Détecte les zones de texte d'une page. Avec [interruptible] (page d'avance), une lecture
+     * de bulle demandée entre-temps interrompt le calcul (6 s sur un processeur lent) au lieu
+     * de l'attendre, et [Interrupted] est levée.
+     */
+    suspend fun detect(page: Bitmap, interruptible: Boolean = false): List<Detection> = timed("Détection") {
+        if (!interruptible) return@timed detector!!.detectBitmap(page)
+        OrtSession.RunOptions().use { options ->
+            interrupted = false
+            background = options
+            try {
+                detector!!.detectBitmap(page, options)
+            } catch (e: ai.onnxruntime.OrtException) {
+                if (interrupted) throw Interrupted() else throw e
+            } finally {
+                background = null
+            }
+        }
+    }
+
+    suspend fun recognize(page: Bitmap, detection: Detection): String {
+        background?.let {
+            interrupted = true
+            it.setTerminate(true)
+        }
+        return read(page, detection)
+    }
+
+    private suspend fun read(page: Bitmap, detection: Detection): String = timed("OCR") {
         val b = detection.box
         val x = b.left.toInt().coerceIn(0, page.width - 1)
         val y = b.top.toInt().coerceIn(0, page.height - 1)
@@ -124,14 +157,14 @@ class OcrEngine(private val context: Context, private val forceCpu: Boolean = fa
  * réduction exacte façon PIL, sans effet notable sur la détection), puis coordonnées
  * ramenées à la page d'origine.
  */
-fun BubbleDetector.detectBitmap(page: Bitmap): List<Detection> {
+fun BubbleDetector.detectBitmap(page: Bitmap, runOptions: OrtSession.RunOptions? = null): List<Detection> {
     val scale = BubbleDetector.SIZE.toFloat() / maxOf(page.width, page.height)
-    if (scale >= 1f) return detect(page.toRgbImage())
+    if (scale >= 1f) return detect(page.toRgbImage(), runOptions)
     val t0 = System.nanoTime()
     val small = Bitmap.createScaledBitmap(page, (page.width * scale).roundToInt(), (page.height * scale).roundToInt(), true)
     val rgb = small.toRgbImage()
     val reductionMs = (System.nanoTime() - t0) / 1e6
-    val dets = detect(rgb)
+    val dets = detect(rgb, runOptions)
     lastTimings.ms["réduction"] = reductionMs
     return dets.map { d ->
         d.copy(box = TextBox(d.box.left / scale, d.box.top / scale, d.box.right / scale, d.box.bottom / scale))
