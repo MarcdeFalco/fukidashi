@@ -13,6 +13,8 @@ import dev.marc.japanesehelper.core.text.JapaneseAnalyzer
 import dev.marc.japanesehelper.core.text.Kana
 import dev.marc.japanesehelper.core.text.Lang
 import dev.marc.japanesehelper.core.text.WordKind
+import dev.marc.japanesehelper.core.archive.ArchiveException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
@@ -21,7 +23,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.FileNotFoundException
 
 /** Texte de la bulle sélectionnée. */
 sealed interface BubbleText {
@@ -62,6 +66,24 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _source = MutableStateFlow<PageSource?>(null)
     val source: StateFlow<PageSource?> = _source.asStateFlow()
+
+    /** Archives récentes et page où reprendre. */
+    private val library = Library(app)
+    val recents: StateFlow<List<RecentArchive>> = library.recents
+
+    private val _opening = MutableStateFlow(false)
+    /** Fichier en cours d'ouverture (copie d'une archive venue d'un stockage en ligne). */
+    val opening: StateFlow<Boolean> = _opening.asStateFlow()
+
+    /** Page à afficher à l'ouverture de [source]. */
+    var startPage = 0
+        private set
+
+    private var archive: RecentArchive? = null
+
+    /** Fini avant toute ouverture, pour ne pas effacer la copie d'une archive qui s'ouvre. */
+    private val cleanup = viewModelScope.launch(Dispatchers.IO) { ArchiveSource.clearCopies(app) }
+    private var openJob: Job? = null
 
     private val _modelsReady = MutableStateFlow(false)
     val modelsReady: StateFlow<Boolean> = _modelsReady.asStateFlow()
@@ -117,17 +139,36 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
 
     fun open(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        viewModelScope.launch {
-            runCatching { PageSource.open(getApplication(), uris) }
-                .onSuccess { newSource ->
-                    _source.value?.close()
-                    resetDetections()
-                    _selection.value = null
-                    _source.value = newSource
-                }
-                .onFailure { report(R.string.error_open, it) }
+        // Une seule ouverture à la fois : la dernière demandée
+        openJob?.cancel()
+        openJob = viewModelScope.launch {
+            _opening.value = true
+            try {
+                cleanup.join()
+                val newSource = PageSource.open(getApplication(), uris)
+                _source.value?.close()
+                resetDetections()
+                clearSelection()
+                archive = (newSource as? ArchiveSource)?.let { library.opened(it.name, it.size, it.uri, it.pageCount) }
+                startPage = archive?.page ?: 0
+                currentPage = startPage
+                _cameraOpen.value = false
+                _source.value = newSource
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                report(R.string.error_open, e)
+            } finally {
+                if (isActive) _opening.value = false
+            }
         }
     }
+
+    fun open(recent: RecentArchive) {
+        recent.uri?.let { open(listOf(Uri.parse(it))) }
+    }
+
+    fun forget(recent: RecentArchive) = library.remove(recent)
 
     fun openCamera() {
         _cameraOpen.value = true
@@ -146,6 +187,8 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
             // Nouvelle séance : on oublie les photos précédentes
             capturesDir.listFiles()?.filter { it != file }?.forEach { it.delete() }
             _source.value?.close()
+            archive = null
+            startPage = 0
             resetDetections()
             listOf(file)
         }
@@ -162,12 +205,14 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     fun close() {
         _source.value?.close()
         _source.value = null
+        archive = null
         _selection.value = null
     }
 
     /** Page affichée : sa détection passe avant celle des autres pages. */
     fun setCurrentPage(page: Int) {
         currentPage = page
+        archive?.let { library.setPage(it, page) }
     }
 
     /** Demande la détection d'une page chargée, une seule fois. */
@@ -323,7 +368,23 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     private fun report(what: Int, t: Throwable) {
         val app = getApplication<Application>()
         Log.e("ReaderViewModel", app.getString(what), t)
-        _error.value = app.getString(R.string.error_format, app.getString(what), t.message ?: t.toString())
+        _error.value = app.getString(R.string.error_format, app.getString(what), explain(t))
+    }
+
+    private fun explain(t: Throwable): String {
+        val reason = when (t) {
+            is ArchiveException -> when (t.reason) {
+                ArchiveException.Reason.RAR -> R.string.error_archive_rar
+                ArchiveException.Reason.SEVEN_ZIP -> R.string.error_archive_7z
+                ArchiveException.Reason.NOT_ZIP, ArchiveException.Reason.DAMAGED -> R.string.error_archive_damaged
+                ArchiveException.Reason.ENCRYPTED -> R.string.error_archive_encrypted
+                ArchiveException.Reason.UNSUPPORTED -> R.string.error_archive_compression
+                ArchiveException.Reason.NO_IMAGES -> R.string.error_archive_empty
+            }
+            is FileNotFoundException, is SecurityException -> R.string.error_file_missing
+            else -> return t.message ?: t.toString()
+        }
+        return getApplication<Application>().getString(reason)
     }
 
     override fun onCleared() {

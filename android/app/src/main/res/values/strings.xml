@@ -9,7 +9,11 @@
     <string name="home_tagline">Read Japanese, bubble by bubble</string>
     <string name="home_photograph">Photograph a page</string>
     <string name="home_open_images">Open images</string>
-    <string name="home_open_cbz">Open a CBZ</string>
+    <string name="home_open_cbz">Open a CBZ or ZIP</string>
+    <string name="home_resume">Resume reading</string>
+    <string name="home_resume_page">Page %1$d of %2$d</string>
+    <string name="home_forget">Remove %s from the list</string>
+    <string name="home_opening">Opening the file…</string>
     <string name="home_models_ready">Models ready</string>
     <string name="home_about">About and licenses</string>
 
@@ -19,13 +23,23 @@
     <string name="status_unavailable">Text recognition is unavailable on this device</string>
     <string name="error_models">Could not load the models</string>
     <string name="error_open">Could not open the file</string>
+    <string name="error_archive_rar">this is a RAR archive (CBR). Convert it to CBZ or ZIP.</string>
+    <string name="error_archive_7z">this is a 7z archive (CB7). Convert it to CBZ or ZIP.</string>
+    <string name="error_archive_damaged">the archive is incomplete or damaged. Try downloading it again.</string>
+    <string name="error_archive_encrypted">the archive is password-protected.</string>
+    <string name="error_archive_compression">the archive uses an unsupported compression. Rebuild it as an ordinary ZIP.</string>
+    <string name="error_archive_empty">the archive contains no images.</string>
+    <string name="error_file_missing">the file was moved or deleted, or access to it has expired. Open it again.</string>
     <string name="error_detect">Bubble detection failed</string>
     <string name="error_lookup">Dictionary lookup failed</string>
     <string name="error_format">%1$s: %2$s</string>
     <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
 
     <!-- Reader -->
     <string name="reader_detecting">Detecting bubbles…</string>
+    <string name="reader_unreadable">Unreadable image</string>
+    <string name="reader_go_to">Go to page</string>
     <plurals name="reader_zones">
         <item quantity="one">%d zone</item>
         <item quantity="other">%d zones</item>

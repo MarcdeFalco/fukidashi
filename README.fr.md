@@ -11,6 +11,9 @@ les bulles sont détectées, et toucher une bulle ouvre un écran d'étude avec 
 les mots cliquables (lecture, forme du dictionnaire, conjugaison décomposée, définitions,
 kanji) et les points de grammaire de la phrase, expliqués en français ou en anglais.
 
+Les CBZ et ZIP s'ouvrent sur place, sans copie, quelle que soit leur taille ; l'accueil propose de
+reprendre les derniers à la page où vous vous étiez arrêté.
+
 Tout tourne sur le téléphone : sur le NPU des puces Snapdragon (ONNX Runtime + Qualcomm QNN),
 sinon sur le processeur.
 

@@ -5,13 +5,21 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.system.Os
+import android.system.OsConstants
 import androidx.exifinterface.media.ExifInterface
+import dev.marc.japanesehelper.core.archive.ArchiveException
+import dev.marc.japanesehelper.core.archive.NaturalOrder
+import dev.marc.japanesehelper.core.archive.PageNames
+import dev.marc.japanesehelper.core.archive.ZipArchive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileNotFoundException
 import java.io.InputStream
-import java.util.zip.ZipFile
 
 /** Une suite de pages : images sélectionnées ou archive CBZ. */
 interface PageSource {
@@ -25,12 +33,25 @@ interface PageSource {
 
         suspend fun open(context: Context, uris: List<Uri>): PageSource = withContext(Dispatchers.IO) {
             val first = uris.first()
-            val name = displayName(context, first)
-            if (uris.size == 1 && name.lowercase().let { it.endsWith(".cbz") || it.endsWith(".zip") }) {
-                CbzSource.open(context, first)
+            if (uris.size == 1 && isArchive(context, first)) {
+                ArchiveSource.open(context, first, displayName(context, first))
             } else {
-                ImagesSource(context, uris.sortedWith(compareBy(NaturalOrder) { displayName(context, it) }))
+                ImagesSource(context, uris.map { it to displayName(context, it) }.sortedWith(compareBy(NaturalOrder) { it.second }).map { it.first })
             }
+        }
+
+        /** D'après le contenu : le nom transmis par l'autre appli n'a pas toujours d'extension. */
+        private fun isArchive(context: Context, uri: Uri): Boolean {
+            val start = ByteArray(4)
+            context.contentResolver.openInputStream(uri)!!.use { input ->
+                var n = 0
+                while (n < start.size) {
+                    val read = input.read(start, n, start.size - n)
+                    if (read < 0) break
+                    n += read
+                }
+            }
+            return ZipArchive.looksLikeArchive(start) || displayName(context, uri).lowercase().let { it.endsWith(".cbz") || it.endsWith(".zip") }
         }
 
         private fun displayName(context: Context, uri: Uri): String =
@@ -58,28 +79,77 @@ class CapturedPages(val files: List<File>) : PageSource {
     }
 }
 
-private class CbzSource(private val zip: ZipFile) : PageSource {
-    private val entries = zip.entries().toList()
-        .filter { !it.isDirectory && IMAGE_EXT.any { ext -> it.name.lowercase().endsWith(ext) } }
-        .filterNot { it.name.startsWith("__MACOSX") }
-        .sortedWith(compareBy(NaturalOrder) { it.name })
-
-    override val pageCount = entries.size
+/** Archive CBZ ou ZIP. */
+class ArchiveSource private constructor(
+    private val zip: ZipArchive,
+    val name: String,
+    val size: Long,
+    val uri: Uri,
+    private val release: () -> Unit,
+) : PageSource {
+    private val pages = PageNames.pagesOf(zip)
+    override val pageCount = pages.size
 
     override suspend fun load(index: Int) = withContext(Dispatchers.IO) {
-        decode({ zip.getInputStream(entries[index]) })
+        // Décompressée une seule fois, alors que le décodage relit l'image deux ou trois fois
+        val bytes = zip.read(pages[index])
+        decode({ bytes.inputStream() })
     }
 
-    override fun close() = zip.close()
+    override fun close() = release()
 
     companion object {
-        private val IMAGE_EXT = listOf(".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp")
+        private const val COPY_PREFIX = "archive"
 
-        /** ZipFile a besoin d'un accès aléatoire : on copie l'archive dans le cache. */
-        fun open(context: Context, uri: Uri): CbzSource {
-            val file = File(context.cacheDir, "current.cbz")
-            context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
-            return CbzSource(ZipFile(file))
+        /**
+         * Lit l'archive là où elle est : ouverture immédiate, même pour plusieurs centaines de Mo.
+         * Copie dans le cache seulement si l'appli d'origine n'offre pas d'accès aléatoire
+         * (certains stockages en ligne).
+         */
+        fun open(context: Context, uri: Uri, name: String): ArchiveSource {
+            val direct = context.contentResolver.openFileDescriptor(uri, "r") ?: throw FileNotFoundException(name)
+            if (isSeekable(direct)) {
+                val stream = ParcelFileDescriptor.AutoCloseInputStream(direct)
+                return create(stream, name, uri) { stream.close() }
+            }
+            direct.close()
+
+            val copy = File.createTempFile(COPY_PREFIX, ".cbz", context.cacheDir)
+            try {
+                context.contentResolver.openInputStream(uri)!!.use { input -> copy.outputStream().use { input.copyTo(it) } }
+                val stream = copy.inputStream()
+                return create(stream, name, uri) {
+                    stream.close()
+                    copy.delete()
+                }
+            } catch (e: Throwable) {
+                copy.delete()
+                throw e
+            }
+        }
+
+        private fun create(stream: FileInputStream, name: String, uri: Uri, release: () -> Unit): ArchiveSource {
+            try {
+                val channel = stream.channel
+                val source = ArchiveSource(ZipArchive(channel), name, channel.size(), uri, release)
+                if (source.pageCount == 0) throw ArchiveException(ArchiveException.Reason.NO_IMAGES)
+                // Toutes les pages d'une archive protégée le sont : le dire dès l'ouverture
+                if (source.pages.first().isEncrypted) throw ArchiveException(ArchiveException.Reason.ENCRYPTED)
+                return source
+            } catch (e: Throwable) {
+                release()
+                throw e
+            }
+        }
+
+        private fun isSeekable(fd: ParcelFileDescriptor): Boolean =
+            fd.statSize > 0 && runCatching { Os.lseek(fd.fileDescriptor, 0, OsConstants.SEEK_SET) }.isSuccess
+
+        /** Copies laissées par une séance interrompue (et par les versions 1.0 : current.cbz). */
+        fun clearCopies(context: Context) {
+            context.cacheDir.listFiles()
+                ?.filter { it.extension == "cbz" && (it.name.startsWith(COPY_PREFIX) || it.name == "current.cbz") }
+                ?.forEach { it.delete() }
         }
     }
 }
@@ -116,26 +186,4 @@ private fun decode(open: () -> InputStream): Bitmap {
     }
     if (matrix.isIdentity) return bitmap
     return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-}
-
-/** Tri "naturel" : page2 avant page10. */
-private object NaturalOrder : Comparator<String> {
-    private val chunks = Regex("\\d+|\\D+")
-
-    override fun compare(a: String, b: String): Int {
-        val ca = chunks.findAll(a.lowercase()).map { it.value }.toList()
-        val cb = chunks.findAll(b.lowercase()).map { it.value }.toList()
-        for (i in 0 until minOf(ca.size, cb.size)) {
-            val x = ca[i]
-            val y = cb[i]
-            val cmp = if (x[0].isDigit() && y[0].isDigit()) {
-                x.trimStart('0').length.compareTo(y.trimStart('0').length).takeIf { it != 0 }
-                    ?: x.trimStart('0').compareTo(y.trimStart('0'))
-            } else {
-                x.compareTo(y)
-            }
-            if (cmp != 0) return cmp
-        }
-        return ca.size.compareTo(cb.size)
-    }
 }

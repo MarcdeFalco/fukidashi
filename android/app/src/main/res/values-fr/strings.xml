@@ -6,7 +6,11 @@
     <string name="home_tagline">Lire le japonais, bulle par bulle</string>
     <string name="home_photograph">Photographier une page</string>
     <string name="home_open_images">Ouvrir des images</string>
-    <string name="home_open_cbz">Ouvrir un CBZ</string>
+    <string name="home_open_cbz">Ouvrir un CBZ ou un ZIP</string>
+    <string name="home_resume">Reprendre la lecture</string>
+    <string name="home_resume_page">Page %1$d sur %2$d</string>
+    <string name="home_forget">Retirer %s de la liste</string>
+    <string name="home_opening">Ouverture du fichier…</string>
     <string name="home_models_ready">Modèles prêts</string>
     <string name="home_about">À propos et licences</string>
 
@@ -16,13 +20,23 @@
     <string name="status_unavailable">Reconnaissance du texte indisponible sur cet appareil</string>
     <string name="error_models">Chargement des modèles impossible</string>
     <string name="error_open">Ouverture impossible</string>
+    <string name="error_archive_rar">c\'est une archive RAR (CBR). Convertissez-la en CBZ ou ZIP.</string>
+    <string name="error_archive_7z">c\'est une archive 7z (CB7). Convertissez-la en CBZ ou ZIP.</string>
+    <string name="error_archive_damaged">l\'archive est incomplète ou abîmée. Essayez de la télécharger de nouveau.</string>
+    <string name="error_archive_encrypted">l\'archive est protégée par un mot de passe.</string>
+    <string name="error_archive_compression">l\'archive utilise une compression non prise en charge. Refaites-la en ZIP ordinaire.</string>
+    <string name="error_archive_empty">l\'archive ne contient aucune image.</string>
+    <string name="error_file_missing">le fichier a été déplacé ou supprimé, ou son accès a expiré. Ouvrez-le de nouveau.</string>
     <string name="error_detect">Détection impossible</string>
     <string name="error_lookup">Recherche impossible</string>
     <string name="error_format">%1$s : %2$s</string>
     <string name="ok">OK</string>
+    <string name="cancel">Annuler</string>
 
     <!-- Lecteur -->
     <string name="reader_detecting">Détection des bulles…</string>
+    <string name="reader_unreadable">Image illisible</string>
+    <string name="reader_go_to">Aller à la page</string>
     <plurals name="reader_zones">
         <item quantity="one">%d zone</item>
         <item quantity="many">%d zones</item>

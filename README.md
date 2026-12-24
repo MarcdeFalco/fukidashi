@@ -11,6 +11,9 @@ bubbles are detected, and tapping a bubble opens a study screen with furigana, t
 (reading, dictionary form, conjugation breakdown, definitions, kanji) and the grammar points
 of the sentence, explained in English or French.
 
+CBZ and ZIP files open in place, without a copy, whatever their size; the home screen offers to
+resume the latest ones at the page you reached.
+
 Everything runs on the phone: on the NPU of Snapdragon chips (ONNX Runtime + Qualcomm QNN),
 otherwise on the CPU.
 
