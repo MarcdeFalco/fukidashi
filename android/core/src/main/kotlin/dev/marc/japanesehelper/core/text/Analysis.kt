@@ -137,6 +137,9 @@ data class Inflection(val surface: String, val baseForm: String, private val fr:
 
 /** Résultat de l'analyse d'une bulle. */
 data class Analysis(val text: String, val tokens: List<Token>, val words: List<Word>, val grammar: List<GrammarMatch>) {
+    /** Types des phrases de la bulle (question, ordre, condition…), avec leurs indices. */
+    val sentences: List<SentenceMatch> by lazy { Sentences.detect(tokens, grammar) }
+
     /** Mot contenant le morceau [tokenIndex]. */
     fun wordAt(tokenIndex: Int) = words.indexOfFirst { tokenIndex in it.firstToken..it.lastToken }
 

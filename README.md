@@ -10,7 +10,8 @@ Open a page (image, CBZ archive, shared screenshot) or photograph a paper book: 
 bubbles are detected, and tapping a bubble opens a study screen with furigana, tappable words
 (reading, dictionary form, conjugation breakdown, definitions, kanji) and the grammar points
 of the sentence, explained in English or French. The “Sentence” tab goes through it word by word:
-reading, meaning, role, with multi-word expressions explained as a whole. “Learn” keeps a word with its sentence in
+reading, meaning, role, with multi-word expressions explained as a whole. It also asks what kind of sentence it
+is (question, command, condition, quotation…), then shows the clue that tells. “Learn” keeps a word with its sentence in
 “My words”, where the app has you review it at growing intervals. Furigana can stay hidden until you tap a word, and those of words you know
 are no longer shown up front.
 

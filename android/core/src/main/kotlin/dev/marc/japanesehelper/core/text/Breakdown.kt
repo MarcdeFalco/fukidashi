@@ -34,7 +34,7 @@ data class Block(val words: IntRange, val expressionSpans: List<Pair<IntRange, E
         val w = analysis.words[i]
         val inExpression = expressionSpans.any { (span, e) -> i in span && !Kana.hasKanji(e.key) }
         // しか〜ない encadre d'autres mots : il ne les explique pas
-        val inGrammar = grammar.any { it.point.id != "shika" && w.firstToken >= it.first && w.lastToken <= it.last }
+        val inGrammar = grammar.any { it.point.id !in Grammar.OPEN && w.firstToken >= it.first && w.lastToken <= it.last }
         w.kind != WordKind.SYMBOL && !inExpression && !inGrammar
     }
 

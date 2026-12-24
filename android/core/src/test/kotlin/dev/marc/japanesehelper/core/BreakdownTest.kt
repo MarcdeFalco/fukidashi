@@ -57,7 +57,7 @@ class BreakdownTest {
 
     @Test
     fun fixedPhrasesAreNotSplitFurther() {
-        assertEquals(Triple(listOf("かもしれない"), emptyList(), emptyList()), phrase("行くかもしれない"))
+        assertEquals(Triple(listOf("かもしれない"), listOf("kamoshirenai"), emptyList()), phrase("行くかもしれない"))
         assertEquals(Triple(emptyList(), listOf("temoii"), listOf("読んで")), phrase("読んでもいい"))
         // しか〜ない encadre 言え : le verbe reste détaillé
         assertEquals(listOf("しか", "言えない"), phrase("これしか言えない").third)

@@ -11,6 +11,8 @@ les bulles sont détectées, et toucher une bulle ouvre un écran d'étude avec 
 les mots cliquables (lecture, forme du dictionnaire, conjugaison décomposée, définitions,
 kanji) et les points de grammaire de la phrase, expliqués en français ou en anglais.
 L'onglet « Phrase » la déroule mot par mot : lecture, sens, rôle, et tournures expliquées d'un bloc.
+Il fait aussi chercher le type de la phrase (question, ordre, condition, citation…), puis montre
+l'indice qui le signale.
 « Apprendre » garde un mot avec sa phrase dans « Mes mots », où l'application le fait réviser
 à intervalles croissants. Les furigana peuvent rester masqués jusqu'à ce que vous touchiez le mot ;
 ceux des mots retenus ne s'affichent plus d'office.

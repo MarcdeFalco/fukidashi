@@ -66,6 +66,13 @@
     <string name="sentence_ambiguous">Selon le contexte :</string>
     <string name="sentence_unknown">absent du dictionnaire</string>
     <string name="sentence_hint">Touchez un mot pour ouvrir sa fiche, une tournure pour lire son explication.</string>
+    <string name="types_question">Quel type de phrase ?</string>
+    <plurals name="types_find">
+        <item quantity="one">Cherchez l\'indice (souvent à la fin), puis touchez pour vérifier.</item>
+        <item quantity="other">%d structures à trouver : cherchez les indices, puis touchez pour vérifier.</item>
+    </plurals>
+    <string name="types_unsure">%s : possible, selon le contexte</string>
+    <string name="types_clue">Indice : %s</string>
     <string name="study_tab_word">Mot</string>
     <string name="study_tab_grammar">Grammaire (%d)</string>
     <string name="study_word_hint">Touchez un mot de la phrase pour voir sa lecture, sa forme de dictionnaire, sa conjugaison, ses définitions et ses kanji.</string>

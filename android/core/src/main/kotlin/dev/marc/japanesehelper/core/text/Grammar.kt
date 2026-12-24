@@ -12,7 +12,10 @@ data class GrammarPoint(
     val level: String,
     val explanation: String,
     val example: String? = null,
-)
+) {
+    /** Construction, en abrégé : « V-て + しまう » (voir GrammarForms.kt). */
+    fun form(lang: Lang): String? = GRAMMAR_FORMS[id]?.let { if (lang == Lang.FR) it else it.replace("radical", "stem").replace("phrase", "sentence") }
+}
 
 /** Textes d'un point de grammaire dans une langue donnée. */
 data class GrammarPointText(
@@ -58,9 +61,19 @@ object Grammar {
             val end = r.match(tokens, i) ?: continue
             found.getOrPut(Triple(r.point.id, i, end)) { GrammarMatch(r.point, i, end) }
         }
+        // Les morceaux d'une tournure ne comptent plus à part : dans なければならない, ni condition ni négation
+        val kept = found.values.filter { m ->
+            // やってみろ : l'ordre s'ajoute à 〜てみる
+            m.point.id == "imperative" ||
+            found.values.none { o -> o !== m && o.point.id !in OPEN && o.first <= m.first && o.last >= m.last &&
+                (o.last - o.first > m.last - m.first || o.point.id == "nakereba" && m.point.id in setOf("nai", "ba")) }
+        }
         // Dans l'ordre de la phrase, les tournures longues avant leurs parties
-        return found.values.sortedWith(compareBy({ it.first }, { -(it.last - it.first) }))
+        return kept.sortedWith(compareBy({ it.first }, { -(it.last - it.first) }))
     }
+
+    /** Tournures qui contiennent des mots sans les expliquer (しか〜ない, 〜ば〜ほど, お待ちください). */
+    internal val OPEN = setOf("shika", "ba-hodo", "okudasai", "ni-iku", "naru")
 
     // --- Outils de reconnaissance ---
 
@@ -70,7 +83,59 @@ object Grammar {
     private fun Token?.aux(vararg base: String) = this != null && pos1 == "助動詞" && baseForm in base
     private fun Token?.subVerb(vararg base: String) = this != null && pos1 == "動詞" && pos2 == "非自立" && baseForm in base
     private fun Token?.te() = particle("て", "で", pos2 = "接続助詞")
-    private fun Token?.isEnd() = this == null || pos1 == "記号"
+    /** Fin de proposition. Kuromoji classe parfois « !? » parmi les noms : on regarde les caractères. */
+    private fun Token?.isEnd() = this == null || pos1 == "記号" || surface.none { it.isLetterOrDigit() && it !in "ーッっ" }
+    private fun Token?.noun(vararg s: String) = this != null && pos1 == "名詞" && surface in s
+
+    /** ない sous toutes ses formes, ねえ compris (parfois pris pour la particule ね par Kuromoji). */
+    private fun Token?.neg() = this != null && (pos1 in setOf("助動詞", "形容詞") && baseForm in setOf("ない", "無い", "ぬ", "ん") || surface == "ねえ" || surface == "ねぇ")
+
+    /** Négation, polie ou non : la longueur en morceaux de ない (1) ou ません (2), 0 sinon. */
+    private fun List<Token>.negLength(i: Int) = when {
+        at(i).neg() -> 1
+        at(i).aux("ます") && at(i + 1).neg() -> 2
+        else -> 0
+    }
+
+    /** と de citation : un verbe de parole ou de pensée suit ; juste après, si と suit un nom (先生と話した n'en est pas une). */
+    private fun List<Token>.quotes(i: Int): Boolean {
+        if (!at(i).particle("と") || at(i - 1) == null) return false
+        if (at(i - 1)?.pos1 in setOf("名詞", "副詞")) return at(i + 1)?.baseForm in NAMING
+        return (i + 1..i + 6).takeWhile { at(it) != null && !at(it).isEnd() }.any { at(it)?.baseForm in SAYING }
+    }
+
+    private val NAMING = setOf("言う", "いう", "呼ぶ", "思う", "書く", "名乗る", "申す", "考える")
+    private val SAYING = NAMING + setOf(
+        "聞く", "聞こえる", "信じる", "決める", "叫ぶ", "答える", "伝える", "約束", "感じる", "分かる", "わかる", "知る", "頼む", "誓う", "怒鳴る",
+        "つぶやく", "述べる", "思える", "言える", "疑う", "願う", "認める", "おもう", "祈る", "話す", "思い出す", "気づく",
+    )
+
+    private fun Token?.good() = this != null && pos1 == "形容詞" && baseForm in setOf("いい", "よい", "良い")
+    private fun Token?.bad() = this != null && baseForm in setOf("だめ", "駄目", "ダメ")
+
+    /** Fin de phrase à partir de [i], particules finales comprises ; une virgule ne finit rien. */
+    private fun List<Token>.ends(i: Int, comma: Boolean = false): Boolean {
+        var j = i
+        while (at(j)?.let { it.pos1 == "助詞" && (it.pos2 == "終助詞" || it.surface == "か") } == true) j++
+        return at(j).let { it.isEnd() && (comma || it?.pos2 != "読点") }
+    }
+
+    /** « Ça ne va pas » après une condition (ならない, いけない, だめ) : indice du dernier morceau. */
+    private fun List<Token>.mustNot(i: Int): Int? = when {
+        at(i).bad() -> i
+        at(i)?.baseForm in setOf("なる", "いける", "行ける") && negLength(i + 1) > 0 -> i + negLength(i + 1)
+        else -> null
+    }
+
+    /** Verbes d'état : suivis de な, c'est une remarque (« tiens, il y a… »), pas une interdiction. */
+    private val STATIVE = setOf("ある", "いる", "できる", "出来る", "見える", "聞こえる", "分かる", "わかる", "違う", "ちがう", "似る", "てる", "言える", "思える")
+
+    /** Potentiels sûrs. Beaucoup de verbes en -eru ont la même forme sans l'être (続ける, 開ける). */
+    private val POTENTIAL = setOf(
+        "話せる", "会える", "言える", "行ける", "書ける", "読める", "聞ける", "飲める", "歩ける", "泳げる", "使える", "買える", "勝てる", "帰れる",
+        "待てる", "死ねる", "戦える", "作れる", "乗れる", "座れる", "走れる", "動ける", "眠れる", "許せる", "払える", "守れる", "救える", "倒せる",
+        "殺せる", "消せる", "出せる", "返せる", "やれる", "直せる", "治せる", "洗える", "働ける", "選べる", "飛べる", "遊べる", "休める", "頼める",
+    )
 
     /** Morceau conjugable (verbe, adjectif, auxiliaire) : ce qui peut précéder て, ば… */
     private fun Token?.conjugable() = this != null && pos1 in setOf("動詞", "形容詞", "助動詞")
@@ -111,11 +176,15 @@ object Grammar {
         }
         rule("to-quote", "〜と言う／〜と思う", "Citation", "N4",
             "Marque ce qui est dit, pensé ou nommé (« que… »).",
-            "行くと言った。 Il a dit qu'il irait.") { t, i -> i.takeIf { t[i].particle("と") && t[i].pos3 == "引用" } }
+            "行くと言った。 Il a dit qu'il irait.") { t, i -> i.takeIf { t.quotes(i) } }
         rule("to-cond", "〜と", "Condition automatique", "N4",
             "Après un verbe : conséquence naturelle ou habituelle (« quand…, alors… »).",
             "春になると、暖かくなる。 Quand vient le printemps, il fait plus doux.") { t, i ->
-            i.takeIf { t[i].particle("と", pos2 = "接続助詞") }
+            // しないと間に合わない : Kuromoji y voit parfois une citation ; なんだと！ n'a pas de suite
+            i.takeIf {
+                t[i].particle("と") && !t.ends(i + 1) && !t.quotes(i) && (t[i].pos2 == "接続助詞" || t[i].pos3 == "引用") &&
+                    t.at(i - 1).let { p -> p != null && p.pos1 in setOf("動詞", "形容詞", "助動詞") && p.conjForm == "基本形" && p.surface != "う" }
+            }
         }
         rule("mo", "〜も", "Aussi, même", "N5",
             "« Aussi » ; avec une négation « non plus » ; après un nombre, insiste sur la quantité.",
@@ -131,7 +200,7 @@ object Grammar {
         rule("noda", "〜のだ／〜んです", "Explication, insistance", "N4",
             "Présente la phrase comme une explication ou une mise en contexte (« c'est que… »).",
             "疲れたんです。 C'est que je suis fatigué.") { t, i ->
-            if (t[i].pos1 == "名詞" && t[i].pos2 == "非自立" && t[i].surface in setOf("の", "ん") && t.at(i + 1).aux("だ", "です")) i + 1 else null
+            if (t[i].pos1 == "名詞" && t[i].pos2 == "非自立" && t[i].surface in setOf("の", "ん") && t.at(i - 1).let { it.conjugable() || it.te() } && t.at(i + 1).aux("だ", "です")) i + 1 else null
         }
         rule("kara-from", "〜から", "À partir de", "N5",
             "Point de départ dans l'espace ou le temps, ou origine (« de », « depuis »).",
@@ -166,7 +235,13 @@ object Grammar {
         rule("na-prohibition", "〜な", "Interdiction", "N4",
             "Après un verbe au présent, en fin de phrase : ordre négatif brutal (« ne… pas ! »).",
             "動くな！ Ne bouge pas !") { t, i ->
-            i.takeIf { t[i].particle("な", pos2 = "終助詞") && t.at(i - 1)?.pos1 == "動詞" && t.at(i - 1)?.conjForm == "基本形" && t.at(i + 1).isEnd() }
+            val v = t.at(i - 1)
+            when {
+                // ふざけんな = ふざけるな
+                t[i].pos1 == "動詞" && t[i].pos2 == "自立" && t[i].conjForm == "体言接続特殊" && t.at(i + 1).particle("な", pos2 = "終助詞") -> i + 1
+                t[i].particle("な", pos2 = "終助詞") && v?.pos1 == "動詞" && v.conjForm == "基本形" && v.baseForm !in STATIVE && t.ends(i + 1, comma = true) -> i
+                else -> null
+            }
         }
         rule("shika", "〜しか〜ない", "Seulement (avec négation)", "N4",
             "しか + verbe négatif = « ne… que » : insiste sur le peu.",
@@ -194,7 +269,10 @@ object Grammar {
         }
         rule("noni", "〜のに", "Alors que, pourtant", "N4",
             "Opposition avec une nuance de surprise, de reproche ou de regret (« alors que… »).",
-            "約束したのに来なかった。 Il n'est pas venu alors qu'il avait promis.") { t, i -> i.takeIf { t[i].particle("のに") } }
+            "約束したのに来なかった。 Il n'est pas venu alors qu'il avait promis.") { t, i -> 
+            // Après un passé, Kuromoji coupe parfois en の + に
+            i.takeIf { t[i].particle("のに") } ?: if (t[i].noun("の") && t.at(i - 1).aux("た") && t.at(i + 1).particle("に")) i + 1 else null
+        }
         rule("node", "〜ので", "Parce que (explication)", "N4",
             "Cause présentée de façon objective et polie (« comme », « étant donné que »).",
             "雨なので、行かない。 Comme il pleut, je n'y vais pas.") { t, i -> i.takeIf { t[i].particle("ので") } }
@@ -210,7 +288,7 @@ object Grammar {
         }
         rule("demo", "〜でも", "Même, … ou autre", "N4",
             "Après un nom : « même » ; propose un exemple parmi d'autres (« un café ou quelque chose »).",
-            "子供でもわかる。 Même un enfant comprend.") { t, i -> i.takeIf { t[i].particle("でも") } }
+            "子供でもわかる。 Même un enfant comprend.") { t, i -> i.takeIf { t[i].particle("でも") && t.at(i - 1)?.surface !in setOf("なん", "何") } }
         rule("sae", "〜さえ", "Même", "N3", "« Même » (cas extrême) ; さえ〜ば : « il suffit que… ».",
             "名前さえ知らない。 Je ne connais même pas son nom.") { t, i -> i.takeIf { t[i].particle("さえ") } }
         rule("koso", "〜こそ", "Justement, c'est bien…", "N3", "Met fortement en valeur le mot qui précède.",
@@ -224,12 +302,15 @@ object Grammar {
         // ---------------- Formes verbales et auxiliaires ----------------
         rule("ta", "〜た", "Passé, action accomplie", "N5",
             "Forme passée des verbes, adjectifs et de la copule ; aussi une action achevée.",
-            "食べた。 J'ai mangé.") { t, i -> i.takeIf { t[i].aux("た") && t[i].surface in setOf("た", "だ") } }
+            "食べた。 J'ai mangé.") { t, i -> 
+            // 死んだ : Kuromoji y voit parfois la copule だ
+            i.takeIf { t[i].aux("た") && t[i].surface in setOf("た", "だ") || t[i].aux("だ") && t[i].surface == "だ" && t.at(i - 1)?.conjForm == "連用タ接続" }
+         }
         rule("nai", "〜ない", "Négation", "N5", "Forme négative (« ne… pas »). Se conjugue comme un adjectif en -i.",
             "わからない。 Je ne comprends pas.") { t, i -> i.takeIf { t[i].aux("ない") } }
         rule("nu", "〜ぬ／〜ん／〜ず", "Négation (littéraire ou familière)", "N3",
             "Ancienne négation : ぬ (écrit, archaïque), ん (oral), ず / ずに (« sans… »).",
-            "知らずに Sans le savoir.") { t, i -> i.takeIf { t[i].aux("ぬ", "ん") } }
+            "分からん。 J'en sais rien.") { t, i -> i.takeIf { t[i].aux("ぬ", "ん") } }
         rule("masu", "〜ます", "Forme polie", "N5", "Rend le verbe poli (style neutre-poli, avec des inconnus).",
             "行きます。 J'y vais.") { t, i -> i.takeIf { t[i].aux("ます") } }
         rule("desu", "〜です", "Copule polie", "N5", "« Être » en style poli ; rend aussi un adjectif poli.",
@@ -237,7 +318,7 @@ object Grammar {
         rule("da", "〜だ", "Copule", "N5", "« Être » en style neutre (だ, だった, で…).",
             "学生だ。 Je suis étudiant.") { t, i ->
             i.takeIf {
-                t[i].aux("だ") && !t.at(i + 1).aux("う") && t[i].conjForm != "体言接続" && t[i].conjForm != "仮定形" &&
+                t[i].aux("だ") && t[i].surface != "だろ" && t.at(i - 1)?.conjForm != "連用タ接続" && !t.at(i + 1).aux("う") && t[i].conjForm != "体言接続" && t[i].conjForm != "仮定形" &&
                     t.at(i - 1)?.pos3 != "助動詞語幹" && !(t[i].surface == "で" && t.at(i + 1).aux("ある"))
             }
         }
@@ -247,18 +328,18 @@ object Grammar {
             if (t[i].aux("だ") && t[i].surface == "で" && t.at(i + 1).aux("ある")) i + 1 else null
         }
         rule("na-adjective", "〜な＋nom", "Adjectif en -na devant un nom", "N5",
-            "な relie un adjectif en -na (ou みたい, よう) au nom qu'il qualifie.",
-            "静かな部屋 Une pièce calme.") { t, i -> i.takeIf { t[i].aux("だ") && t[i].conjForm == "体言接続" } }
+            "な relie un adjectif en -na au nom qu'il qualifie.",
+            "静かな部屋 Une pièce calme.") { t, i -> i.takeIf { t[i].aux("だ") && t[i].conjForm == "体言接続" && t.at(i + 1).let { n -> n != null && !n.noun("の", "ん") && n.pos1 != "助詞" } && !t.at(i - 1).noun("よう", "みたい", "そう") } }
         rule("teiru", "〜ている", "Action en cours, état", "N5",
             "Action en train de se faire, habitude, ou état résultant d'une action passée. " +
                 "À l'oral, souvent contracté en 〜てる.",
             "備えていた Était doté de (état).") { t, i -> teForm(t, i, "いる") ?: i.takeIf { t[i].subVerb("てる") } }
         rule("teshimau", "〜てしまう／〜ちゃう", "Action achevée (regret)", "N4",
             "Action complètement terminée, souvent involontaire ou regrettée (« finir par », « malheureusement »).",
-            "食べてしまった。 J'ai tout mangé (oups).") { t, i -> teForm(t, i, "しまう", "ちゃう", "じゃう") }
+            "食べてしまった。 J'ai tout mangé (oups).") { t, i -> teForm(t, i, "しまう") ?: i.takeIf { t[i].subVerb("ちゃう", "じゃう", "ちまう") } }
         rule("teoku", "〜ておく", "Faire à l'avance", "N4",
             "Faire quelque chose en prévision, ou laisser dans un état.",
-            "買っておく。 L'acheter à l'avance.") { t, i -> teForm(t, i, "おく", "とく") }
+            "買っておく。 L'acheter à l'avance.") { t, i -> teForm(t, i, "おく") ?: i.takeIf { t[i].subVerb("とく", "どく") } }
         rule("temiru", "〜てみる", "Essayer", "N4", "Faire quelque chose pour voir (« essayer de »).",
             "食べてみる。 Goûter pour voir.") { t, i -> teForm(t, i, "みる") }
         rule("tekuru", "〜てくる／〜ていく", "Évolution, direction", "N3",
@@ -270,7 +351,8 @@ object Grammar {
         rule("tekureru", "〜てくれる／〜てもらう／〜てあげる", "Service rendu", "N4",
             "Faire quelque chose pour quelqu'un : くれる (pour moi), もらう (je reçois le service), あげる (je le rends).",
             "教えてくれた。 Il me l'a expliqué.") { t, i -> 
-            teForm(t, i, "くれる", "もらう", "あげる", "くださる", "いただく")?.takeIf { t[it].surface != "ください" }
+            teForm(t, i, "くれる", "もらう", "もらえる", "あげる", "くださる", "いただく", "いただける")
+                ?.takeIf { t[it].surface != "ください" && !(t[it].surface == "くれ" && t.ends(it + 1, comma = true)) }
         }
         rule("tekudasai", "〜てください", "Demande polie", "N5", "Demande de faire quelque chose (« s'il vous plaît, … »).",
             "待ってください。 Attendez, s'il vous plaît.") { t, i ->
@@ -285,22 +367,32 @@ object Grammar {
         }
         rule("temoii", "〜てもいい", "Permission", "N4", "« On peut », « ça ne dérange pas si… ».",
             "読んでもいいですか。 Je peux le lire ?") { t, i ->
-            if (t[i].te() && t.at(i + 1).particle("も") && t.at(i + 2)?.baseForm in setOf("いい", "よい", "良い")) i + 2 else null
+            val next = if (t.at(i + 1).particle("も")) i + 2 else i + 1
+            when {
+                !t[i].te() || t.at(i - 1).neg() -> null
+                t.at(next).good() -> next
+                t.at(next)?.baseForm in setOf("かまう", "構う") && t.negLength(next + 1) > 0 -> next + t.negLength(next + 1)
+                else -> null
+            }
         }
         rule("tewaikenai", "〜てはいけない", "Interdiction", "N4",
             "« Il ne faut pas », « interdit de ». À l'oral : 〜ちゃいけない / 〜じゃだめ.",
             "ここで吸ってはいけない。 Interdit de fumer ici.") { t, i ->
-            val forbid = setOf("いける", "なる", "だめ")
-            val end = when {
-                t[i].te() && t.at(i + 1).particle("は") && t.at(i + 2)?.baseForm in forbid -> i + 2
-                t[i].particle("ちゃ", "じゃ") && t.at(i + 1)?.baseForm in forbid -> i + 1
+            when {
+                // Après une négation, c'est l'inverse : une obligation (行かなくてはいけない)
+                !t.at(i - 1).conjugable() || t.at(i - 1).neg() -> null
+                t[i].te() && t.at(i + 1).particle("は") -> t.mustNot(i + 2)
+                t[i].particle("ちゃ", "じゃ") -> t.mustNot(i + 1)
                 else -> null
             }
-            end?.let { if (t.at(it + 1).aux("ない")) it + 1 else it }
         }
-        rule("rareru", "〜れる／〜られる", "Passif, potentiel ou respect", "N4",
-            "Selon le contexte : passif (« être … par »), potentiel (« pouvoir »), ou forme de respect.",
-            "見られた Avoir été vu.") { t, i -> i.takeIf { t[i].pos1 == "動詞" && t[i].pos2 == "接尾" && t[i].baseForm in setOf("れる", "られる") } }
+        rule("rareru", "〜られる", "Passif, potentiel ou respect", "N4",
+            "Selon le contexte : passif (« être … par »), potentiel (« pouvoir »), ou forme de respect. " +
+                "Avec une négation, souvent le potentiel ; avec un agent en に, le passif.",
+            "見られた Avoir été vu.") { t, i -> i.takeIf { t[i].pos1 == "動詞" && t[i].pos2 == "接尾" && t[i].baseForm == "られる" } }
+        rule("reru", "〜れる", "Passif", "N4",
+            "Après un verbe godan ou する : passif (« être … par », agent en に). Souvent un désagrément subi. Parfois une forme de respect.",
+            "先生に怒られた。 Je me suis fait gronder par le professeur.") { t, i -> i.takeIf { t[i].pos1 == "動詞" && t[i].pos2 == "接尾" && t[i].baseForm == "れる" } }
         rule("saseru", "〜せる／〜させる", "Causatif", "N4", "« Faire faire » ou « laisser faire » quelque chose à quelqu'un.",
             "勉強させる Faire étudier.") { t, i -> i.takeIf { t[i].pos1 == "動詞" && t[i].pos2 == "接尾" && t[i].baseForm in setOf("せる", "させる") } }
         rule("saserareru", "〜させられる", "Causatif-passif", "N3", "« Être obligé de » (on me fait faire).",
@@ -313,34 +405,48 @@ object Grammar {
             "Ce que le locuteur croit probable (« sans doute », « j'imagine ») ; sur un ton montant, cherche " +
                 "l'approbation (« non ? », « pas vrai ? »).",
             "雨だろう。 Il va sans doute pleuvoir.") { t, i ->
-            if (t[i].aux("だ", "です") && t.at(i + 1).aux("う")) i + 1 else null
+            if (t[i].aux("だ", "です") && t.at(i + 1).aux("う")) i + 1 else i.takeIf { t[i].surface == "だろ" }
         }
         rule("volitional", "〜う／〜よう", "Volitif", "N4", "Proposition (« faisons ») ou intention (« je vais »).",
             "行こう！ Allons-y !") { t, i -> i.takeIf { t[i].aux("う", "よう") && !t.at(i - 1).aux("だ", "です") } }
         rule("youtoomou", "〜ようと思う", "Avoir l'intention de", "N4", "Volitif + と思う : « je pense faire », « j'ai l'intention de ».",
             "行こうと思う。 Je pense y aller.") { t, i ->
-            if (t[i].aux("う", "よう") && t.at(i + 1).particle("と") && t.at(i + 2)?.baseForm in setOf("思う", "する")) i + 2 else null
+            if (t[i].aux("う", "よう") && t.at(i + 1).particle("と") && t.at(i + 2)?.baseForm in setOf("思う", "おもう")) i + 2 else null
+        }
+        rule("youtosuru", "〜ようとする", "Essayer de, être sur le point de", "N3", "Volitif + とする : l'action est tentée ou va se produire.",
+            "逃げようとした。 Il a essayé de s'enfuir.") { t, i ->
+            if (t[i].aux("う", "よう") && t.at(i + 1).particle("と") && t.at(i + 2)?.baseForm == "する") i + 2 else null
         }
         rule("ba", "〜ば", "Condition", "N4", "« Si » : la condition entraîne la conséquence.",
-            "安ければ買う。 Si c'est pas cher, j'achète.") { t, i -> i.takeIf { t[i].particle("ば", pos2 = "接続助詞") } }
-        rule("nakereba", "〜なければならない", "Obligation", "N4",
-            "« Il faut », « devoir » (littéralement « si on ne le fait pas, ça ne va pas »). Oral : 〜なきゃ.",
+            "安ければ買う。 Si c'est pas cher, j'achète.") { t, i -> i.takeIf { t[i].particle("ば", pos2 = "接続助詞") || t[i].conjForm.startsWith("仮定縮約") } }
+        rule("nakereba", "〜なければならない／〜なきゃ", "Obligation", "N4",
+            "« Il faut », « devoir » (littéralement « si on ne le fait pas, ça ne va pas »). À l'oral, 〜なきゃ, " +
+                "〜なくちゃ ou 〜ないと suffisent : la suite est sous-entendue.",
             "行かなければならない。 Je dois y aller.") { t, i ->
-            if (t[i].aux("ない") && t[i].conjForm == "仮定形" && t.at(i + 1).particle("ば") &&
-                t.at(i + 2)?.baseForm in setOf("なる", "いける") && t.at(i + 3).aux("ない")
-            ) i + 3 else null
+            // Dernier morceau de la condition négative : なければ, なきゃ, なくちゃ, なくては, ないと
+            val cond = when {
+                !t[i].aux("ない") || t.at(i - 1)?.pos1 != "動詞" -> null
+                t[i].conjForm.startsWith("仮定縮約") -> i
+                t[i].conjForm == "仮定形" && t.at(i + 1).particle("ば") -> i + 1
+                t[i].surface == "なく" && t.at(i + 1).particle("ちゃ") -> i + 1
+                t[i].surface == "なく" && t.at(i + 1).te() && t.at(i + 2).particle("は") -> i + 2
+                t[i].surface == "ない" && t.at(i + 1).particle("と") -> i + 1
+                else -> null
+            }
+            // La suite est souvent sous-entendue : 行かなきゃ。
+            cond?.let { t.mustNot(it + 1) ?: it.takeIf { c -> t.ends(c + 1) } }
         }
         rule("tara", "〜たら", "Si, quand", "N4", "Condition ou moment (« si… », « une fois que… », « quand… »).",
-            "着いたら電話する。 J'appelle quand j'arrive.") { t, i -> i.takeIf { t[i].aux("た") && t[i].surface in setOf("たら", "だら") } }
+            "着いたら電話する。 J'appelle quand j'arrive.") { t, i -> i.takeIf { t[i].aux("た", "だ") && t[i].surface in setOf("たら", "だら") } }
         rule("nara", "〜なら", "Si c'est…", "N4", "Condition sur un sujet évoqué (« si c'est ça… », « quant à… »).",
-            "日本語なら話せる。 Le japonais, je le parle.") { t, i -> i.takeIf { t[i].aux("だ") && t[i].conjForm == "仮定形" } }
+            "日本語なら話せる。 Le japonais, je le parle.") { t, i -> i.takeIf { t[i].aux("だ") && t[i].surface == "なら" } }
         rule("sou-looks", "〜そう（だ）", "Apparence", "N4",
             "Après un radical de verbe ou d'adjectif : « avoir l'air de », « on dirait que ça va… ».",
             "雨が降りそうだ。 On dirait qu'il va pleuvoir.") { t, i ->
-            i.takeIf { t[i].pos1 == "名詞" && t[i].pos3 == "助動詞語幹" && t[i].baseForm == "そう" }
+            i.takeIf { t[i].pos1 == "名詞" && t[i].pos3 == "助動詞語幹" && t[i].baseForm == "そう" && t[i].pos2 != "特殊" }
         }
         rule("sou-hearsay", "〜そうだ", "Ouï-dire", "N4", "Après une forme complète : « j'ai entendu dire que », « il paraît que ».",
-            "明日は雨だそうだ。 Il paraît qu'il pleuvra demain.") { t, i -> i.takeIf { t[i].aux("そうだ") } }
+            "明日は雨だそうだ。 Il paraît qu'il pleuvra demain.") { t, i -> i.takeIf { t[i].aux("そうだ") || t[i].noun("そう") && t[i].pos2 == "特殊" } }
         rule("you", "〜よう（だ／な／に）", "Ressemblance, manière", "N4",
             "« Comme », « on dirait » (ようだ, ような) ; « de façon à » (ように).",
             "独立国のような状態 Une situation comme celle d'un pays indépendant.") { t, i ->
@@ -371,5 +477,366 @@ object Grammar {
             "謝るべきだ。 Tu devrais t'excuser.") { t, i -> i.takeIf { t[i].baseForm == "べし" || t[i].surface == "べき" } }
         rule("o-prefix", "お〜／ご〜", "Préfixe de politesse", "N5", "お / ご devant un nom : politesse ou respect.",
             "お茶 Le thé.") { t, i -> i.takeIf { t[i].pos1 == "接頭詞" && t[i].surface in setOf("お", "ご", "御") } }
+
+        // ---------------- Ordres, demandes, défenses ----------------
+        rule("imperative", "命令形", "Ordre brutal", "N4",
+            "Impératif du verbe : 待つ → 待て, 食べる → 食べろ, する → しろ, 来る → 来い. Très direct : colère, urgence, supérieur, sport.",
+            "待て！ Attends !") { t, i ->
+            // 手を洗え : Kuromoji y voit le verbe « pouvoir laver », laissé en suspens
+            i.takeIf {
+                t[i].pos1 == "動詞" && (t[i].conjForm.startsWith("命令") && t[i].baseForm !in setOf("くださる", "なさる", "いらっしゃる", "ござる") ||
+                    t[i].baseForm in POTENTIAL && t[i].conjForm == "連用形" && t.ends(i + 1)) ||
+                    // ついてこい : こい pris pour l'adjectif 濃い
+                    t[i].surface == "こい" && t.at(i - 1)?.surface?.endsWith("て") == true && t.ends(i + 1, comma = true)
+            }
+        }
+        rule("na-order", "〜な", "Ordre amical", "N3",
+            "Radical du verbe + な : raccourci de 〜なさい. Attention : après la forme du dictionnaire, な interdit (食べるな).",
+            "食べな。 Mange, va.") { t, i ->
+            i.takeIf { t[i].particle("な", pos2 = "終助詞") && t.at(i - 1).let { v -> v?.pos1 == "動詞" && v.conjForm == "連用形" } && t.ends(i + 1, comma = true) }
+        }
+        rule("you-ni-wish", "〜ますように", "Vœu", "N3",
+            "En fin de phrase, après une forme polie : prière ou vœu (« pourvu que… »).",
+            "早く治りますように。 Pourvu que tu guérisses vite.") { t, i ->
+            if (t[i].noun("よう") && t.at(i - 1).aux("ます") && t.at(i + 1).particle("に") && t.ends(i + 2)) i + 1 else null
+        }
+        rule("tekure", "〜てくれ", "Demande directe", "N4",
+            "« Fais-le pour moi » : demande familière et ferme, surtout masculine. Forme douce : 〜てくれない？",
+            "助けてくれ！ Aide-moi !") { t, i ->
+            teForm(t, i, "くれる")?.takeIf { t[it].surface == "くれ" && t.ends(it + 1, comma = true) }
+        }
+        rule("okudasai", "お〜ください", "Demande très polie", "N4",
+            "お + radical du verbe + ください : demande respectueuse (magasins, annonces, clients).",
+            "お待ちください。 Veuillez patienter.") { t, i ->
+            if (t[i].pos1 == "名詞" && t[i].surface.first() in "おごご御" && t.at(i + 1)?.surface == "ください") i + 1 else null
+        }
+        rule("njanai", "〜んじゃない", "Interdiction, ou « ce n'est pas que »", "N3",
+            "Après un verbe, en fin de phrase et sur un ton ferme : « ne fais pas ça ! ». Sur un ton neutre : « ce n'est pas que… ». Seul le contexte tranche.",
+            "動くんじゃない！ Ne bouge pas !") { t, i ->
+            if (t[i].surface in setOf("ん", "の") && t.at(i - 1)?.let { it.pos1 == "動詞" && it.pos2 == "自立" && it.conjForm == "基本形" } == true && t.at(i + 1)?.surface == "じゃ" && t.at(i + 2).neg() && t.at(i + 3).let { it == null || it.pos1 == "記号" && it.surface != "？" && it.surface != "?" || it.particle("よ", "ぞ") }) i + 2 else null
+        }
+        rule("nakute-ii", "〜なくて（も）いい", "Pas obligé", "N4",
+            "« Ce n'est pas la peine », « tu n'as pas besoin de ».",
+            "言わなくてもいい。 Tu n'es pas obligé de le dire.") { t, i ->
+            if (t[i].aux("ない") && t[i].surface == "なく" && t.at(i + 1).te()) (if (t.at(i + 2).particle("も")) i + 3 else i + 2).takeIf { t.at(it).good() } else null
+        }
+        rule("koto-wa-nai", "〜ことはない", "Pas la peine", "N3",
+            "Après un verbe au présent : « inutile de », « tu n'as pas à ».",
+            "心配することはない。 Inutile de t'inquiéter.") { t, i ->
+            if (t[i].noun("こと") && t.at(i - 1)?.let { it.pos1 == "動詞" && it.conjForm == "基本形" } == true && t.at(i + 1).particle("は") && t.at(i + 2).neg()) i + 2 else null
+        }
+        rule("hou-ga-ii", "〜ほうがいい", "Conseil", "N4",
+            "« Tu ferais mieux de… ». Après un verbe en た (conseil) ou en ない (« mieux vaut ne pas »).",
+            "休んだほうがいい。 Tu ferais mieux de te reposer.") { t, i ->
+            if (t[i].noun("ほう", "方") && t.at(i - 1).conjugable() && t.at(i + 1).particle("が") && (t.at(i + 2).good() || t.at(i + 2)?.baseForm == "まし")) i + 2 else null
+        }
+        rule("ba-ii", "〜ばいい／〜たらいい", "Il suffit de, tu devrais", "N4",
+            "Suggestion ou solution (« tu n'as qu'à… »). Avec どう : « que faire ? ».",
+            "聞けばいい。 Tu n'as qu'à demander.") { t, i ->
+            if ((t[i].particle("ば", pos2 = "接続助詞") || t[i].aux("た", "だ") && t[i].surface in setOf("たら", "だら")) && t.at(i + 1).good() && t.at(i + 1)?.surface in setOf("いい", "良い", "よい")) i + 1 else null
+        }
+        rule("ba-yokatta", "〜ばよかった／〜たらよかった", "Regret", "N4",
+            "« J'aurais dû… » : ce qu'on n'a pas fait et qu'on regrette.",
+            "聞けばよかった。 J'aurais dû demander.") { t, i ->
+            if ((t[i].particle("ば", pos2 = "接続助詞") || t[i].conjForm.startsWith("仮定縮約") || t[i].aux("た", "だ") && t[i].surface in setOf("たら", "だら")) && t.at(i + 1).good() && t.at(i + 1)?.surface == "よかっ" && t.at(i + 2).aux("た")) i + 2 else null
+        }
+
+        // ---------------- Autour de la forme en て ----------------
+        rule("temo", "〜ても", "Même si", "N4",
+            "« Même si », « quoi que ». Avec un interrogatif (何, どんなに…) : « quoi qu'il arrive », « on a beau… ».",
+            "雨が降っても行く。 J'irai même s'il pleut.") { t, i ->
+            if (t[i].te() && t.at(i - 1).conjugable() && t.at(i + 1).particle("も")) i + 1 else null
+        }
+        rule("tekara", "〜てから", "Après avoir", "N4",
+            "« Une fois que », « après avoir… » : la seconde action attend la première.",
+            "食べてから行く。 J'y vais après avoir mangé.") { t, i ->
+            if (t[i].te() && t.at(i - 1).conjugable() && t.at(i + 1).particle("から")) i + 1 else null
+        }
+        rule("teyaru", "〜てやる", "Faire pour quelqu'un, ou menace", "N3",
+            "Service rendu à un proche ou à un inférieur ; dans les mangas, souvent un défi ou une menace (« je vais te… »).",
+            "殺してやる！ Je vais te tuer !") { t, i ->
+            teForm(t, i, "やる")
+        }
+        rule("temiseru", "〜てみせる", "Tu vas voir", "N3",
+            "Faire quelque chose pour le montrer ; au présent, promesse déterminée (« je vais y arriver, tu verras »).",
+            "勝ってみせる。 Je vais gagner, tu verras.") { t, i ->
+            teForm(t, i, "みせる", "見せる")
+        }
+        rule("tehoshii", "〜てほしい", "Vouloir que quelqu'un fasse", "N4",
+            "Souhait portant sur l'action d'un autre (« je voudrais que tu… »).",
+            "来てほしい。 Je voudrais que tu viennes.") { t, i ->
+            if (t[i].te() && t.at(i + 1)?.baseForm in setOf("ほしい", "欲しい")) i + 1 else null
+        }
+
+        // ---------------- Verbes composés ----------------
+        rule("potential", "可能形", "Pouvoir", "N4",
+            "Forme potentielle du verbe : 話す → 話せる, 行く → 行ける. « Pouvoir », « savoir faire ».",
+            "漢字が読める。 Je sais lire les kanji.") { t, i ->
+            i.takeIf { t[i].pos1 == "動詞" && t[i].baseForm in POTENTIAL && !(t[i].conjForm == "連用形" && t.at(i + 1).isEnd()) }
+        }
+        rule("sugiru", "〜すぎる", "Trop", "N4",
+            "« Trop » : excès, après un radical de verbe ou d'adjectif.",
+            "食べすぎた。 J'ai trop mangé.") { t, i ->
+            i.takeIf { t[i].pos1 == "動詞" && t[i].pos2 != "自立" && t[i].baseForm in setOf("すぎる", "過ぎる") }
+        }
+        rule("yasui", "〜やすい／〜にくい", "Facile, difficile à", "N4",
+            "やすい : facile à, qui a tendance à. にくい, づらい, がたい : difficile à.",
+            "読みやすい Facile à lire.") { t, i ->
+            i.takeIf { t[i].pos1 == "形容詞" && t[i].pos2 == "非自立" && t[i].baseForm in setOf("やすい", "にくい", "づらい", "がたい", "難い") }
+        }
+        rule("hajimeru", "〜始める／〜出す", "Commencer, continuer, finir", "N4",
+            "Étape de l'action : 始める et 出す (commencer, 出す plus soudain), 続ける (continuer), 終わる (finir de).",
+            "泣き始めた。 Il s'est mis à pleurer.") { t, i ->
+            i.takeIf { t[i].pos1 == "動詞" && t[i].pos2 == "非自立" && t[i].baseForm in setOf("始める", "はじめる", "出す", "だす", "続ける", "つづける", "終わる", "おわる", "終える") && t.at(i - 1)?.conjForm == "連用形" }
+        }
+        rule("garu", "〜がる", "Montrer une envie, une émotion", "N3",
+            "Pour parler des sentiments d'un autre : 行きたがる « il a l'air de vouloir y aller ».",
+            "行きたがっている。 Il veut y aller.") { t, i ->
+            if (t[i].aux("たい") && t.at(i + 1)?.baseForm == "がる") i + 1 else i.takeIf { t[i].baseForm == "がる" && t[i].pos2 == "接尾" }
+        }
+
+        // ---------------- こと, よう, わけ… ----------------
+        rule("you-ni-suru", "〜ようにする", "Faire en sorte de", "N4",
+            "S'efforcer de, prendre l'habitude de.",
+            "早く寝るようにしている。 J'essaie de me coucher tôt.") { t, i ->
+            if (t[i].noun("よう") && t.at(i - 1).conjugable() && t.at(i + 1).particle("に") && t.at(i + 2)?.baseForm == "する") i + 2 else null
+        }
+        rule("you-ni-naru", "〜ようになる", "En venir à, finir par pouvoir", "N4",
+            "Changement progressif : une capacité ou une habitude nouvelle.",
+            "話せるようになった。 Je suis devenu capable de parler.") { t, i ->
+            if (t[i].noun("よう") && t.at(i - 1).conjugable() && t.at(i + 1).particle("に") && t.at(i + 2)?.baseForm == "なる") i + 2 else null
+        }
+        rule("koto-ni-suru", "〜ことにする", "Décider de", "N4",
+            "Décision prise par celui qui parle.",
+            "行くことにした。 J'ai décidé d'y aller.") { t, i ->
+            if (t[i].noun("こと") && t.at(i - 1).conjugable() && t.at(i + 1).particle("に") && t.at(i + 2)?.baseForm == "する") i + 2 else null
+        }
+        rule("koto-ni-naru", "〜ことになる", "Il est décidé que", "N4",
+            "Décision venue d'ailleurs, ou résultat inévitable (« il se trouve que »).",
+            "引っ越すことになった。 Il a été décidé que je déménage.") { t, i ->
+            if (t[i].noun("こと") && t.at(i - 1).conjugable() && t.at(i + 1).particle("に") && t.at(i + 2)?.baseForm == "なる") i + 2 else null
+        }
+        rule("wake-ga-nai", "〜わけがない", "Impossible que", "N3",
+            "« Il n'y a aucune raison que », « c'est impossible que » : rejet catégorique.",
+            "死ぬわけがない。 Impossible qu'il meure.") { t, i ->
+            if (t[i].noun("わけ", "訳") && t.at(i - 1).conjugable()) (if (t.at(i + 1).particle("が", "は", "も")) i + 2 else i + 1).takeIf { t.at(it).neg() } else null
+        }
+        rule("wake-ni-wa-ikanai", "〜わけにはいかない", "Ne pas pouvoir se permettre", "N3",
+            "On ne peut pas, pour une raison morale ou sociale. Après ない : « on est bien obligé de ».",
+            "負けるわけにはいかない。 Je n'ai pas le droit de perdre.") { t, i ->
+            if (t[i].noun("わけ", "訳") && t.at(i + 1).particle("に") && t.at(i + 2).particle("は", "も") && t.at(i + 3)?.baseForm in setOf("いく", "行く")) (i + 3 + t.negLength(i + 4)).takeIf { it > i + 3 } else null
+        }
+        rule("wake-janai", "〜わけじゃない／〜わけではない", "Ce n'est pas que", "N3",
+            "Nie une conclusion que l'autre pourrait tirer (« ça ne veut pas dire que »).",
+            "嫌いなわけじゃない。 Ce n'est pas que je n'aime pas.") { t, i ->
+            if (!t[i].noun("わけ", "訳")) null else if (t.at(i + 1)?.surface == "じゃ" && t.negLength(i + 2) > 0) i + 1 + t.negLength(i + 2) else if (t.at(i + 1)?.surface == "で" && t.at(i + 2).particle("は") && t.at(i + 3).neg()) i + 3 else null
+        }
+        rule("wake-da", "〜わけだ", "C'est donc que", "N3",
+            "Conclusion logique (« autrement dit », « pas étonnant que »).",
+            "だから遅れたわけだ。 C'est donc pour ça que tu étais en retard.") { t, i ->
+            if (t[i].noun("わけ", "訳") && t.at(i - 1).conjugable() && t.at(i + 1).aux("だ", "です") && t.at(i + 1)?.surface != "で" && !t.at(i + 2).aux("う")) i + 1 else null
+        }
+        rule("mama", "〜まま", "Tel quel, en restant", "N3",
+            "Un état qui ne change pas (« en laissant… », « tout en restant »).",
+            "立ったまま話す。 Parler en restant debout.") { t, i ->
+            i.takeIf { t[i].noun("まま") && t.at(i - 1).let { p -> p.conjugable() || p.particle("の") || p?.pos1 == "連体詞" } }
+        }
+        rule("naru", "〜になる／〜くなる", "Devenir", "N5",
+            "Changement d'état : nom ou adjectif en -na + に, adjectif en -i en 〜く.",
+            "医者になる。 Devenir médecin.") { t, i ->
+            when {
+                t.at(i + 1)?.baseForm != "なる" -> null
+                t[i].particle("に") && t.at(i - 1)?.pos1 == "名詞" && !t.at(i - 1).noun("こと", "よう") -> i + 1
+                t[i].pos1 == "形容詞" && t[i].conjForm == "連用テ接続" -> i + 1
+                else -> null
+            }
+        }
+        rule("nanka", "〜なんか／〜なんて", "Dédain, ou surprise", "N3",
+            "Après un nom : on le rabaisse (« un type comme… », « ce genre de… ») ou on s'étonne.",
+            "お前なんか嫌いだ。 Un type comme toi, je le déteste.") { t, i ->
+            i.takeIf { t[i].particle("なんか", "なんて") && t.at(i - 1)?.pos1 == "名詞" }
+        }
+        rule("zuni", "〜ずに", "Sans faire", "N3",
+            "Équivalent écrit de 〜ないで : « sans… ». する donne せずに.",
+            "何も言わずに出た。 Il est sorti sans rien dire.") { t, i ->
+            if (t[i].surface == "ず" && t[i].pos1 == "助動詞" && t.at(i + 1).particle("に")) i + 1 else null
+        }
+
+        // ---------------- Suppositions ----------------
+        rule("kamoshirenai", "〜かもしれない", "Peut-être", "N4",
+            "Possibilité (« il se peut que ») ; à l'oral, かも suffit.",
+            "雨が降るかもしれない。 Il va peut-être pleuvoir.") { t, i ->
+            if (t[i].particle("かも") && t.at(i + 1)?.baseForm in setOf("しれる", "知れる") && t.negLength(i + 2) > 0) i + 1 + t.negLength(i + 2) else i.takeIf { t[i].particle("かも") && t.ends(i + 1) }
+        }
+        rule("ni-chigainai", "〜に違いない", "Sûrement", "N3",
+            "Forte conviction fondée sur des indices (« ça ne peut être que »).",
+            "彼に違いない。 C'est sûrement lui.") { t, i ->
+            if (t[i].particle("に") && t.at(i + 1).noun("違い", "ちがい") && t.at(i + 2).neg()) i + 2 else null
+        }
+        rule("ni-kimatteru", "〜に決まっている", "C'est évident", "N3",
+            "Certitude du locuteur (« évidemment que… »).",
+            "嘘に決まってる。 C'est évidemment un mensonge.") { t, i ->
+            if (t[i].particle("に") && t.at(i + 1)?.baseForm in setOf("決まる", "きまる") && (t.at(i + 2).subVerb("てる") || t.at(i + 2).te() && t.at(i + 3).subVerb("いる"))) (if (t.at(i + 2).te()) i + 3 else i + 2) else null
+        }
+
+        // ---------------- Relier des propositions ----------------
+        rule("noni-na", "〜なのに", "Alors que, pourtant", "N4",
+            "のに après un nom ou un adjectif en -na : « alors que », avec surprise ou reproche.",
+            "子供なのに強い。 Il est fort alors que c'est un enfant.") { t, i ->
+            when {
+                !t[i].aux("だ") || t[i].surface != "な" -> null
+                t.at(i + 1).particle("のに") -> i + 1
+                t.at(i + 1).noun("の") && t.at(i + 2).particle("に") -> i + 2
+                else -> null
+            }
+        }
+        rule("kuseni", "〜くせに", "Alors que (reproche)", "N3",
+            "« Alors que », avec mépris ou reproche.",
+            "知ってるくせに。 Alors que tu le sais très bien !") { t, i ->
+            if (t[i].noun("くせ", "癖") && t.at(i - 1).let { it.conjugable() || it.subVerb("てる") || it.particle("の") } && t.at(i + 1).particle("に")) i + 1 else null
+        }
+        rule("ba-hodo", "〜ば〜ほど", "Plus… plus…", "N3",
+            "Le même mot deux fois : en ば, puis devant ほど.",
+            "見れば見るほど美しい。 Plus on la regarde, plus elle est belle.") { t, i ->
+            if (t[i].particle("ば", pos2 = "接続助詞") && t.at(i + 1)?.baseForm == t.at(i - 1)?.baseForm && t.at(i + 2).particle("ほど")) i + 2 else null
+        }
+        rule("tame", "〜ため（に）", "But ou cause", "N4",
+            "Après un verbe au présent : but (« pour »). Après の ou une action passée : « pour (le bien de) » ou « à cause de ».",
+            "勝つために練習する。 S'entraîner pour gagner.") { t, i ->
+            if (t[i].noun("ため", "為") && t.at(i - 1).let { it.conjugable() || it.particle("の") }) (if (t.at(i + 1).particle("に")) i + 1 else i) else null
+        }
+        rule("sei", "〜せい（で）", "À cause de (reproche)", "N3",
+            "Cause négative, dont on rejette la faute (« c'est de la faute de »).",
+            "君のせいだ。 C'est ta faute.") { t, i ->
+            if (t[i].noun("せい") && t.at(i - 1).let { it.conjugable() || it.particle("の") }) (if (t.at(i + 1)?.surface == "で") i + 1 else i) else null
+        }
+        rule("okage", "〜おかげ（で）", "Grâce à", "N3",
+            "Cause positive, avec gratitude (parfois ironique).",
+            "君のおかげで助かった。 Grâce à toi, je suis sauvé.") { t, i ->
+            if (t[i].noun("おかげ", "お陰") && t.at(i - 1).let { it.conjugable() || it.particle("の") }) (if (t.at(i + 1)?.surface == "で") i + 1 else i) else null
+        }
+        rule("mae-ni", "〜前に", "Avant de", "N5",
+            "Après un verbe au présent, même si la phrase est au passé ; ou nom + の.",
+            "寝る前に読む。 Lire avant de dormir.") { t, i ->
+            if (t[i].noun("前", "まえ") && t.at(i - 1).let { it?.pos1 == "動詞" && it.conjForm == "基本形" } && t.at(i + 1).particle("に")) i + 1 else null
+        }
+        rule("ato-de", "〜後（で）", "Après", "N5",
+            "Après un verbe en た : « après avoir… ».",
+            "食べた後で寝る。 Dormir après avoir mangé.") { t, i ->
+            if (t[i].noun("後", "あと") && t.at(i - 1).aux("た", "だ") && t.at(i - 1)?.surface in setOf("た", "だ")) (if (t.at(i + 1).particle("で", "に")) i + 1 else i) else null
+        }
+        rule("aida", "〜間（に）", "Pendant que", "N4",
+            "間 : pendant toute la durée ; 間に : à un moment de cette durée.",
+            "寝ている間に来た。 Il est venu pendant que je dormais.") { t, i ->
+            if (t[i].noun("間", "あいだ") && t.at(i - 1).let { it?.pos1 == "動詞" && it.conjForm == "基本形" }) (if (t.at(i + 1).particle("に")) i + 1 else i) else null
+        }
+        rule("uchi-ni", "〜うちに", "Pendant qu'il est temps", "N3",
+            "« Pendant que », « avant que ça ne change » ; 〜ないうちに : « avant que ».",
+            "若いうちに旅をする。 Voyager pendant qu'on est jeune.") { t, i ->
+            if (t[i].noun("うち") && t[i].pos2 == "非自立" && t.at(i - 1).conjugable() && t.at(i + 1).particle("に")) i + 1 else null
+        }
+        rule("toki", "〜時", "Quand", "N5",
+            "« Au moment où », « quand ».",
+            "子供の時 Quand j'étais enfant.") { t, i ->
+            i.takeIf { t[i].noun("時", "とき") && t.at(i - 1).let { p -> p.conjugable() || p.particle("の") } }
+        }
+        rule("tokoro-da", "〜ところだ", "Sur le point de, en train de, venir de", "N4",
+            "Selon le verbe : -る « sur le point de », -ている « en train de », -た « venir de ».",
+            "出かけるところだ。 J'allais sortir.") { t, i ->
+            if (t[i].noun("ところ", "所", "とこ") && t.at(i - 1).let { it?.pos1 == "動詞" && it.conjForm == "基本形" || it.aux("た") } && t.at(i + 1).aux("だ", "です")) i + 1 else null
+        }
+        rule("ta-bakari", "〜たばかり", "Venir de", "N4",
+            "L'action vient d'avoir lieu, au moins pour celui qui parle.",
+            "着いたばかりだ。 Je viens d'arriver.") { t, i ->
+            if (t[i].aux("た") && t.at(i + 1).particle("ばかり")) i + 1 else null
+        }
+        rule("ni-iku", "〜に行く／〜に来る", "Aller, venir faire", "N5",
+            "Radical du verbe + に + verbe de déplacement : but du déplacement.",
+            "飲みに行こう。 Allons boire un verre.") { t, i ->
+            if (t[i].particle("に") && t.at(i - 1).let { it?.pos1 == "動詞" && it.conjForm == "連用形" } && t.at(i + 1)?.baseForm in setOf("行く", "いく", "来る", "くる", "帰る", "戻る")) i + 1 else null
+        }
+        rule("ni-totte", "〜にとって", "Pour, du point de vue de", "N3",
+            "Point de vue de quelqu'un (« pour moi, … »).",
+            "私にとって大切だ。 C'est important pour moi.") { t, i ->
+            i.takeIf { t[i].pos1 == "助詞" && t[i].surface == "にとって" }
+        }
+        rule("ni-tsuite", "〜について", "Au sujet de", "N4",
+            "« À propos de », « concernant ».",
+            "日本について話す。 Parler du Japon.") { t, i ->
+            i.takeIf { t[i].pos1 == "助詞" && t[i].surface == "について" && t.at(i + 1)?.surface !in setOf("こい", "来い", "くる", "来る", "き", "来", "いく", "行く", "いっ", "行っ") }
+        }
+        rule("ni-yotte", "〜によって", "Selon, par, au moyen de", "N3",
+            "« Selon » (ça dépend), agent d'un passif écrit, ou moyen.",
+            "人によって違う。 Ça dépend des gens.") { t, i ->
+            i.takeIf { t[i].pos1 == "助詞" && t[i].surface == "によって" }
+        }
+        rule("to-shite", "〜として", "En tant que", "N3",
+            "Rôle ou qualité (« comme », « en tant que »).",
+            "医者として働く。 Travailler comme médecin.") { t, i ->
+            i.takeIf { t[i].pos1 == "助詞" && t[i].surface == "として" }
+        }
+
+        // ---------------- Fins de phrase ----------------
+        rule("no-ka", "〜のか", "Question qui cherche une explication", "N4",
+            "の + か : « est-ce que c'est que… ? ». Sans intonation montante, souvent une prise de conscience (« ah, c'est donc… »).",
+            "行くのか。 Alors, tu y vas ?") { t, i ->
+            if (t[i].noun("の", "ん") && t[i].pos2 == "非自立" && t.at(i - 1).conjugable() && t.at(i + 1)?.surface == "か" && t.ends(i + 1)) i + 1 else null
+        }
+        rule("no-final", "〜の", "Question ou explication douce", "N5",
+            "En fin de phrase : question familière (ton montant) ou explication douce, plutôt féminine ou enfantine.",
+            "どうしたの？ Qu'est-ce qu'il y a ?") { t, i ->
+            i.takeIf { t[i].particle("の", pos2 = "終助詞") }
+        }
+        rule("janaika", "〜じゃないか", "Constat appuyé, « n'est-ce pas ? »", "N3",
+            "Pas une vraie négation : on prend l'autre à témoin (« je te l'avais dit ! », « mais c'est… ! ») ou on demande son accord. 〜んじゃないか : « je crois bien que… ».",
+            "言ったじゃないか。 Je te l'avais dit !") { t, i ->
+            val start = if (t[i].noun("ん", "の") && t[i].pos2 == "非自立") i + 1 else i
+            if (t.at(start)?.surface == "じゃ" && t.at(start + 1).neg() && t.at(start + 2)?.surface == "か" && t.ends(start + 2)) start + 2 else null
+        }
+        rule("jan", "〜じゃん", "Non ? (familier)", "N3",
+            "Contraction de じゃないか : « tu vois bien », « hein ? ». Pas une négation.",
+            "いいじゃん！ C'est bien, non ?") { t, i ->
+            i.takeIf { t[i].surface == "じゃん" }
+        }
+        rule("janai", "〜じゃない／〜ではない", "Ce n'est pas", "N5",
+            "Négation de だ (« ne pas être »). Avec un ton montant, peut au contraire demander l'accord (« non ? »).",
+            "俺じゃない。 Ce n'est pas moi.") { t, i ->
+            if (t[i].surface == "じゃ" && t.negLength(i + 1) > 0) i + t.negLength(i + 1) else if (t[i].surface == "で" && t[i].pos1 in setOf("助詞", "助動詞") && t.at(i + 1).particle("は") && t.negLength(i + 2) > 0 && !t.at(i - 1).conjugable()) i + 1 + t.negLength(i + 2) else null
+        }
+        rule("zo", "〜ぞ", "Avertissement, détermination", "N3",
+            "Particule finale énergique, masculine : on avertit ou on se motive.",
+            "行くぞ！ On y va !") { t, i ->
+            i.takeIf { t[i].particle("ぞ", pos2 = "終助詞") }
+        }
+        rule("ze", "〜ぜ", "Entrain complice", "N3",
+            "Particule finale masculine et décontractée : on entraîne l'autre.",
+            "帰ろうぜ。 Allez, on rentre.") { t, i ->
+            i.takeIf { t[i].particle("ぜ", pos2 = "終助詞") }
+        }
+        rule("na-final", "〜な（あ）", "Remarque, émotion", "N4",
+            "Après un adjectif, un nom + だ ou un passé : on se parle à soi-même ou on cherche l'accord (« dis donc », « hein »). Rien à voir avec l'interdiction 〜るな.",
+            "寒いな。 Il fait froid, dis donc.") { t, i ->
+            i.takeIf { t[i].pos1 == "助詞" && t[i].pos2 == "終助詞" && t[i].surface in setOf("な", "なあ", "なぁ") && t.at(i + 1).isEnd() && !t.at(i - 1).particle("か", "かも") && t.at(i - 1).let { it != null && it.conjForm != "体言接続特殊" && !(it.pos1 == "動詞" && it.conjForm == "連用形") && !(it.pos1 == "動詞" && it.conjForm == "基本形" && it.baseForm !in STATIVE) } }
+        }
+        rule("sa", "〜さ", "Affirmation détachée", "N3",
+            "Particule finale : ton assuré ou désinvolte.",
+            "きっと来るさ。 Il viendra, va.") { t, i ->
+            i.takeIf { t[i].particle("さ", pos2 = "終助詞") && t.at(i + 1).isEnd() }
+        }
+        rule("wa-final", "〜わ", "Affirmation adoucie", "N3",
+            "Particule finale, plutôt féminine dans les mangas ; au Kansai, neutre.",
+            "行くわ。 J'y vais.") { t, i ->
+            i.takeIf { t[i].particle("わ", pos2 = "終助詞") }
+        }
+        rule("kke", "〜っけ", "C'était quoi, déjà ?", "N3",
+            "On essaie de se souvenir ou on se fait confirmer.",
+            "何だっけ？ C'était quoi, déjà ?") { t, i ->
+            i.takeIf { t[i].surface in setOf("っけ", "け") && t[i].pos1 == "助詞" }
+        }
+        rule("datte-end", "〜だって", "Il paraît ; quoi ?!", "N3",
+            "En fin de phrase : on rapporte ce qu'on a entendu, ou on le reprend avec surprise.",
+            "犯人だって？ Le coupable, tu dis ?") { t, i ->
+            i.takeIf { t[i].surface == "だって" && t[i].pos1 == "助詞" && t.ends(i + 1) }
+        }
     }
 }

@@ -67,6 +67,13 @@
     <string name="sentence_ambiguous">Depending on context:</string>
     <string name="sentence_unknown">not in the dictionary</string>
     <string name="sentence_hint">Tap a word to open its card, or an expression to read its explanation.</string>
+    <string name="types_question">What kind of sentence?</string>
+    <plurals name="types_find">
+        <item quantity="one">Look for the clue (often at the end), then tap to check.</item>
+        <item quantity="other">%d structures to find: look for the clues, then tap to check.</item>
+    </plurals>
+    <string name="types_unsure">%s: possible, depending on context</string>
+    <string name="types_clue">Clue: %s</string>
     <string name="study_tab_word">Word</string>
     <string name="study_tab_grammar">Grammar (%d)</string>
     <string name="study_word_hint">Tap a word in the sentence to see its reading, dictionary form, conjugation, definitions and kanji.</string>

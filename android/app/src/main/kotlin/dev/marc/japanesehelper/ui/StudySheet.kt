@@ -115,6 +115,8 @@ fun StudySheet(
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     // Mots dont on a demandé la lecture dans cette bulle
     var revealed by remember(selection.analysis) { mutableStateOf(emptySet<Int>()) }
+    // Types de phrase : à deviner d'abord, bulle après bulle
+    var typesShown by remember(selection.analysis) { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(TAB_SENTENCE) }
     val clipboard = LocalClipboardManager.current
     // Un mot touché ouvre sa fiche ; touché de nouveau, on revient à la phrase
@@ -143,7 +145,8 @@ fun StudySheet(
                         Text(text.text, fontSize = 24.sp)
                         Loading(stringResource(R.string.study_analyzing))
                     } else {
-                        val highlight = analysis.grammar.filter { it.point == selection.grammar }.map { it.first..it.last }
+                        val highlight = analysis.grammar.filter { it.point == selection.grammar }.map { it.first..it.last } +
+                            if (typesShown && tab == TAB_SENTENCE) analysis.sentences.flatMap { it.clues } else emptyList()
                         // Lecture masquée : un premier toucher la montre, le suivant ouvre la fiche du mot
                         Sentence(analysis, selection.readings, selection.word, highlight, hidden) { i ->
                             revealed = revealed + i
@@ -174,7 +177,7 @@ fun StudySheet(
                         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                             Spacer(Modifier.height(12.dp))
                             when (tab) {
-                                TAB_SENTENCE -> SentenceTab(analysis, selection.breakdown, selection.readings, hidden, lang, openWord)
+                                TAB_SENTENCE -> SentenceTab(analysis, selection.breakdown, selection.readings, hidden, lang, typesShown, { typesShown = !typesShown }, openWord)
                                 TAB_WORD -> WordTab(analysis, hidden.isNotEmpty(), selection.word, selection.wordInfo, selection.readings, lang, label, learned, onLearn)
                                 else -> GrammarTab(analysis, selection.grammar, lang, onGrammar)
                             }
@@ -473,6 +476,7 @@ private fun GrammarTab(analysis: Analysis, selected: GrammarPoint?, lang: Lang, 
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.height(4.dp))
+                p.form(lang)?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
                 Text(text.explanation, style = MaterialTheme.typography.bodyMedium)
                 text.exampleJa?.let {
                     Text(stringResource(R.string.grammar_example, "$it ${text.exampleTranslation.orEmpty()}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,7 @@ import dev.marc.japanesehelper.core.text.Block
 import dev.marc.japanesehelper.core.text.Breakdown
 import dev.marc.japanesehelper.core.text.EntrySense
 import dev.marc.japanesehelper.core.text.Lang
+import dev.marc.japanesehelper.core.text.SentenceMatch
 import dev.marc.japanesehelper.core.text.WordKind
 import dev.marc.japanesehelper.core.text.WordReading
 import dev.marc.japanesehelper.core.text.text
@@ -48,8 +50,12 @@ internal fun SentenceTab(
     readings: Map<Int, String>,
     hidden: Set<Int>,
     lang: Lang,
+    /** Types de phrase révélés ; sinon, au lecteur de les chercher d'abord. */
+    typesShown: Boolean,
+    onTypes: () -> Unit,
     onWord: (Int) -> Unit,
 ) {
+    if (analysis.sentences.isNotEmpty()) SentenceTypes(analysis, typesShown, lang, onTypes)
     if (breakdown == null) {
         Loading(stringResource(R.string.study_looking_up))
         return
@@ -65,6 +71,41 @@ internal fun SentenceTab(
         }
     }
 }
+
+/**
+ * Types de phrase (question, ordre, condition…). Fermé, il invite à chercher ; ouvert, il nomme
+ * chaque type avec l'indice qui le signale, surligné dans la phrase, et un autre exemple.
+ */
+@Composable
+private fun SentenceTypes(analysis: Analysis, shown: Boolean, lang: Lang, onClick: () -> Unit) {
+    val types = analysis.sentences
+    Surface(
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).clickable(onClick = onClick),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            if (!shown) {
+                Text(stringResource(R.string.types_question), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(pluralStringResource(R.plurals.types_find, types.size, types.size), style = MaterialTheme.typography.bodyMedium)
+                return@Column
+            }
+            types.forEachIndexed { n, m ->
+                if (n > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                val title = m.type.title(lang)
+                Text(if (m.sure) title else stringResource(R.string.types_unsure, title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.types_clue, clueWords(analysis, m).joinToString(" … ")), style = MaterialTheme.typography.labelLarge)
+                Text(m.type.clue(lang), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.grammar_example, "${m.type.example} ${m.type.translation(lang)}"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+    }
+}
+
+/** Les mots entiers qui portent l'indice : 帰ろう plutôt que son seul う. */
+private fun clueWords(analysis: Analysis, m: SentenceMatch): List<String> =
+    m.clues.map { analysis.wordAt(it.first)..analysis.wordAt(it.last) }.distinct()
+        .map { analysis.words.slice(it).joinToString("") { w -> w.surface } }
 
 /** Tournure : ce qu'elle veut dire en bloc, puis ses mots. Toucher l'en-tête montre l'explication. */
 @Composable
@@ -92,7 +133,10 @@ private fun Phrase(analysis: Analysis, block: Block, hidden: Set<Int>, lang: Lan
                     val text = p.text(lang)
                     Spacer(Modifier.height(4.dp))
                     Text("${text.pattern} · ${text.title}", style = MaterialTheme.typography.titleSmall)
-                    if (open) Text(text.explanation, style = MaterialTheme.typography.bodyMedium)
+                    if (open) {
+                        p.form(lang)?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
+                        Text(text.explanation, style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
             block.detailed(analysis).forEach {
