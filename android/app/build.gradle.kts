@@ -23,8 +23,8 @@ android {
         versionName = "1.0"
         // Téléphones récents et émulateur Apple Silicon : évite d'embarquer 4 ABI d'ONNX Runtime
         ndk { abiFilters += "arm64-v8a" }
-        // Traduction des bulles par DeepL : seulement si deepl.key est dans local.properties (hors git)
-        buildConfigField("String", "DEEPL_KEY", "\"$deeplKey\"")
+        // Pas de DeepL par défaut : l'appli publiée reste hors ligne et ne contient aucune clé
+        buildConfigField("String", "DEEPL_KEY", "\"\"")
     }
 
     // Clé de publication (upload key) : android/keystore.properties, hors git.
@@ -43,6 +43,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Traduction des bulles par DeepL, si deepl.key est dans local.properties (hors git)
+            buildConfigField("String", "DEEPL_KEY", "\"$deeplKey\"")
+        }
         release {
             // Pas de minification : Kuromoji et ONNX Runtime s'appuient sur la réflexion / JNI
             isMinifyEnabled = false

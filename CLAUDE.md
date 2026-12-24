@@ -40,8 +40,8 @@ et l'adresse dans `scripts/fetch-models.sh`.
 - Tout texte affiché existe en anglais (`values/`) et en français (`values-fr/`) ; un point de
   grammaire a son texte français dans `Grammar.kt` et anglais dans `GrammarEn.kt`.
 - L'appli publiée n'envoie rien sur Internet (promesse de `docs/privacy.html`). DeepL n'est actif
-  que si `deepl.key` est dans `android/local.properties` : **retirer cette ligne avant
-  `bundleRelease`**, sinon la clé part dans l'AAB.
+  que dans les versions de développement, si `deepl.key` est dans `android/local.properties`. Ne
+  jamais passer la clé au type `release` : elle partirait dans l'AAB.
 - `versionCode` augmente à chaque envoi sur la Play Console.
 
 ## Choix techniques à ne pas défaire sans mesurer

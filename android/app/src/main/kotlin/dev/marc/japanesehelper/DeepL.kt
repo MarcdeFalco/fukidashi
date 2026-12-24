@@ -9,8 +9,8 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
- * Traduction d'une bulle par l'API DeepL. Disponible seulement dans les versions compilées
- * avec une clé (deepl.key dans local.properties) : l'appli publiée reste hors ligne.
+ * Traduction d'une bulle par l'API DeepL. Disponible seulement dans les versions de
+ * développement compilées avec une clé (deepl.key dans local.properties) : l'appli publiée reste hors ligne.
  */
 object DeepL {
     private val key = BuildConfig.DEEPL_KEY
