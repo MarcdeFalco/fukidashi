@@ -14,6 +14,7 @@ import kotlin.test.assertTrue
  */
 class PipelineTest {
     private val modelsDir = File(System.getProperty("models.dir"))
+    private val int8Models = File(modelsDir, "manga_ocr_cached_int8")
     private val repoDir = File(System.getProperty("repo.dir"))
     private val mangaOcrTests = File(System.getProperty("user.home"), "dev/manga-ocr/tests/data")
 
@@ -37,6 +38,7 @@ class PipelineTest {
     fun ocrMatchesPythonReference() {
         // Images de test du dépôt manga-ocr (https://github.com/kha-white/manga-ocr), cloné à côté
         if (!mangaOcrTests.exists()) return println("Ignoré : ${mangaOcrTests} absent")
+        if (!int8Models.exists()) return println("Ignoré : ${int8Models} absent")
         val expected = JSONArray(File(mangaOcrTests, "expected_results.json").readText())
         // Seul écart connu du modèle int8, identique en Python (validate_ocr.py)
         val int8Exceptions = mapOf("01.jpg" to "立川で見た、穴への下の巨大な眼は．．．")
@@ -58,6 +60,7 @@ class PipelineTest {
         // test_ocr.jpg (photo d'une page de manga, non publiée) a l'orientation EXIF 6 : rotation de 90°
         val photo = File(repoDir, "test_ocr.jpg")
         if (!photo.exists()) return println("Ignoré : ${photo} absent")
+        if (!int8Models.exists()) return println("Ignoré : ${int8Models} absent")
         val page = load(photo, rotate90 = true)
         BubbleDetector(File(modelsDir, "bubble_detector_int8.onnx")).use { detector ->
             MangaOcr(File(modelsDir, "manga_ocr_cached_int8")).use { ocr ->
