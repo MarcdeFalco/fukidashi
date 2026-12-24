@@ -61,6 +61,15 @@
     <string name="study_learned">✓ In my words</string>
     <string name="study_translate">Translate</string>
     <string name="study_translating">Translating…</string>
+    <!-- DeepL : versions debug et essai seulement -->
+    <string name="deepl_key">DeepL key</string>
+    <string name="deepl_key_help">Paste your DeepL API key. It stays on this phone. A bubble’s text is sent to DeepL only when you tap “Translate”.</string>
+    <string name="deepl_key_present">A key is already saved; a new one replaces it.</string>
+    <string name="deepl_key_save">Save</string>
+    <string name="deepl_key_delete">Remove</string>
+    <string name="deepl_error_key">DeepL refused the key. Tap “Translate” to correct it.</string>
+    <string name="deepl_error_quota">DeepL’s translation quota is used up.</string>
+    <string name="deepl_error_network">DeepL cannot be reached. Check your connection.</string>
     <string name="study_tab_word">Word</string>
     <string name="study_tab_grammar">Grammar (%d)</string>
     <string name="study_word_hint">Tap a word in the sentence to see its reading, dictionary form, conjugation, definitions and kanji.</string>

@@ -1,4 +1,5 @@
 import com.android.build.api.artifact.SingleArtifact
+import com.android.build.api.variant.BuildConfigField
 import java.util.Properties
 
 val deeplKey: String = rootProject.file("local.properties").takeIf { it.exists() }
@@ -98,20 +99,24 @@ android {
 }
 
 // L'appli publiée n'envoie rien : une bibliothèque peut ajouter INTERNET ou sa télémétrie au manifeste
-// fusionné sans que rien ne le signale (cas d'ONNX Runtime 1.29). Toute version sauf debug est contrôlée.
+// fusionné sans que rien ne le signale (cas d'ONNX Runtime 1.29). Seuls debug et essai (APK à installer
+// directement) ont INTERNET, pour DeepL ; la télémétrie est interdite partout.
+val onlineBuildTypes = setOf("debug", "essai")
 androidComponents {
     onVariants(selector().all()) { variant ->
-        if (variant.buildType == "debug") return@onVariants
+        val online = variant.buildType in onlineBuildTypes
+        variant.buildConfigFields?.put("DEEPL", BuildConfigField("boolean", "$online", "Traduction par DeepL proposée"))
         val name = variant.name.replaceFirstChar { it.uppercase() }
         val manifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
         val offlineCheck = tasks.register("check${name}Offline") {
-            description = "Vérifie que le manifeste fusionné ne permet aucun accès à Internet"
+            description = "Vérifie que le manifeste fusionné n'apporte ni télémétrie ni accès à Internet non voulu"
             inputs.file(manifest)
             doLast {
                 val text = manifest.get().asFile.readText()
-                val found = listOf("android.permission.INTERNET", "ai.onnxruntime.TelemetryInitializer")
-                    .filter { it in text }
-                check(found.isEmpty()) { "Interdit dans l'appli publiée (docs/privacy.html) : $found" }
+                val forbidden = listOf("ai.onnxruntime.TelemetryInitializer") +
+                    if (online) emptyList() else listOf("android.permission.INTERNET")
+                val found = forbidden.filter { it in text }
+                check(found.isEmpty()) { "Interdit dans la version ${variant.name} (docs/privacy.html) : $found" }
             }
         }
         tasks.matching { it.name == "assemble$name" || it.name == "bundle$name" }

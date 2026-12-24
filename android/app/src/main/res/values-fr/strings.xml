@@ -60,6 +60,15 @@
     <string name="study_learned">✓ Dans mes mots</string>
     <string name="study_translate">Traduire</string>
     <string name="study_translating">Traduction…</string>
+    <!-- DeepL : versions debug et essai seulement -->
+    <string name="deepl_key">Clé DeepL</string>
+    <string name="deepl_key_help">Collez votre clé d’API DeepL. Elle reste sur ce téléphone. Le texte d’une bulle n’est envoyé à DeepL que lorsque vous touchez « Traduire ».</string>
+    <string name="deepl_key_present">Une clé est déjà enregistrée ; une nouvelle la remplacera.</string>
+    <string name="deepl_key_save">Enregistrer</string>
+    <string name="deepl_key_delete">Effacer</string>
+    <string name="deepl_error_key">DeepL a refusé la clé. Touchez « Traduire » pour la corriger.</string>
+    <string name="deepl_error_quota">Le quota de traduction DeepL est épuisé.</string>
+    <string name="deepl_error_network">DeepL est injoignable. Vérifiez la connexion.</string>
     <string name="study_tab_word">Mot</string>
     <string name="study_tab_grammar">Grammaire (%d)</string>
     <string name="study_word_hint">Touchez un mot de la phrase pour voir sa lecture, sa forme de dictionnaire, sa conjugaison, ses définitions et ses kanji.</string>
