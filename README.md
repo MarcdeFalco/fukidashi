@@ -9,7 +9,8 @@ An Android app to read Japanese — manga, books — bubble by bubble, **offline
 Open a page (image, CBZ archive, shared screenshot) or photograph a paper book: the speech
 bubbles are detected, and tapping a bubble opens a study screen with furigana, tappable words
 (reading, dictionary form, conjugation breakdown, definitions, kanji) and the grammar points
-of the sentence, explained in English or French.
+of the sentence, explained in English or French. “Learn” keeps a word with its sentence in
+“My words”, where the app has you review it at growing intervals.
 
 Everything runs on the phone: on the NPU of Snapdragon chips (ONNX Runtime + Qualcomm QNN),
 otherwise on the CPU.

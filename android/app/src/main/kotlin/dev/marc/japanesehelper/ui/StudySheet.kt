@@ -95,6 +95,10 @@ fun StudySheet(
     onDismiss: () -> Unit,
     /** Traduction DeepL de la bulle ; null dans les versions sans clé. */
     onTranslate: ((Lang) -> Unit)? = null,
+    /** Entrées déjà dans « Mes mots ». */
+    learned: Set<Long> = emptySet(),
+    /** Ajoute une entrée à « Mes mots », avec la forme sous laquelle elle a été trouvée. */
+    onLearn: (DictEntry, String) -> Unit = { _, _ -> },
 ) {
     val lang = contentLang()
     val label: (String) -> String = { tagLabel(it, lang) }
@@ -145,7 +149,7 @@ fun StudySheet(
                         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                             Spacer(Modifier.height(12.dp))
                             when (tab) {
-                                0 -> WordTab(analysis, selection.word, selection.wordInfo, selection.readings, lang, label)
+                                0 -> WordTab(analysis, selection.word, selection.wordInfo, selection.readings, lang, label, learned, onLearn)
                                 else -> GrammarTab(analysis, selection.grammar, lang, onGrammar)
                             }
                             Spacer(Modifier.height(24.dp))
@@ -202,7 +206,7 @@ private fun Sentence(
 
 /** Texte avec lecture au-dessus des kanji ; une ligne de lecture vide garde l'alignement. */
 @Composable
-private fun RubyText(parts: List<Ruby>, color: Color, showReading: Boolean, size: TextUnit) {
+internal fun RubyText(parts: List<Ruby>, color: Color, showReading: Boolean, size: TextUnit) {
     Row(verticalAlignment = Alignment.Bottom) {
         parts.forEach { part ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -232,6 +236,8 @@ private fun WordTab(
     readings: Map<Int, String>,
     lang: Lang,
     tagLabel: (String) -> String,
+    learned: Set<Long>,
+    onLearn: (DictEntry, String) -> Unit,
 ) {
     if (index == null) {
         Text(stringResource(R.string.study_word_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -245,7 +251,7 @@ private fun WordTab(
     when {
         info == null -> Loading(stringResource(R.string.study_looking_up))
         info.results.isEmpty() -> Text(stringResource(R.string.study_no_entry), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else -> Definitions(info, lang, tagLabel)
+        else -> Definitions(info, lang, tagLabel, learned, onLearn)
     }
     info?.kanji?.takeIf { it.isNotEmpty() }?.let { KanjiSection(it, lang) }
 }
@@ -296,26 +302,43 @@ private fun Inflection(word: Word, lang: Lang) {
 }
 
 @Composable
-private fun Definitions(info: WordInfo, lang: Lang, tagLabel: (String) -> String) {
+private fun Definitions(
+    info: WordInfo,
+    lang: Lang,
+    tagLabel: (String) -> String,
+    learned: Set<Long>,
+    onLearn: (DictEntry, String) -> Unit,
+) {
     info.results.forEachIndexed { r, result ->
         if (r > 0) {
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.study_other_split, result.key), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
-        result.entries.take(if (r == 0) 3 else 1).forEach { EntryCard(it, lang, tagLabel) }
+        result.entries.take(if (r == 0) 3 else 1).forEach { entry ->
+            EntryCard(entry, lang, tagLabel) {
+                if (entry.id in learned) {
+                    Text(stringResource(R.string.study_learned), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    TextButton(onClick = { onLearn(entry, result.key) }) { Text(stringResource(R.string.study_learn)) }
+                }
+            }
+        }
     }
 }
 
+/** Une entrée du dictionnaire ; [action] : bouton au bout de la ligne de titre. */
 @Composable
-private fun EntryCard(entry: DictEntry, lang: Lang, tagLabel: (String) -> String) {
+internal fun EntryCard(entry: DictEntry, lang: Lang, tagLabel: (String) -> String, action: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val written = (entry.kanji.take(2) + entry.kana.take(2)).distinct().joinToString(" ・ ")
-            Text(written, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(written, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
             if (entry.common) {
                 Spacer(Modifier.width(8.dp))
                 Badge(stringResource(R.string.study_common), MaterialTheme.colorScheme.tertiaryContainer)
             }
+            Spacer(Modifier.width(8.dp))
+            action()
         }
         // Définitions françaises (JMdict fre) seulement en français ; l'anglais toujours
         if (lang == Lang.FR && entry.sensesFr.isNotEmpty()) {

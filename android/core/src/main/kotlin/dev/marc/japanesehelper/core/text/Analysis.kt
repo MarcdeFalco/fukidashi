@@ -140,6 +140,13 @@ data class Analysis(val text: String, val tokens: List<Token>, val words: List<W
     /** Mot contenant le morceau [tokenIndex]. */
     fun wordAt(tokenIndex: Int) = words.indexOfFirst { tokenIndex in it.firstToken..it.lastToken }
 
+    /** Place dans [text] du mot [index], trouvé dans le dictionnaire sous la forme [key] (ou du nom composé [key]). */
+    fun spanOf(index: Int, key: String): IntRange {
+        val start = words.take(index).sumOf { it.surface.length }
+        val length = if (text.startsWith(key, start)) maxOf(key.length, words[index].surface.length) else words[index].surface.length
+        return start until start + length
+    }
+
     /**
      * Formes à chercher dans le dictionnaire pour le mot [index], de la plus longue à la
      * plus courte : noms composés coupés par Kuromoji (中尊寺金色堂), forme du dictionnaire,
