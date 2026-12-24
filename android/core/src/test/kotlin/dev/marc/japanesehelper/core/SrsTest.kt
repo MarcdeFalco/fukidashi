@@ -3,6 +3,7 @@ package dev.marc.japanesehelper.core
 import dev.marc.japanesehelper.core.study.Grade
 import dev.marc.japanesehelper.core.study.Schedule
 import dev.marc.japanesehelper.core.study.Srs
+import dev.marc.japanesehelper.core.text.Furigana
 import dev.marc.japanesehelper.core.text.JapaneseAnalyzer
 import java.time.Instant
 import java.time.LocalDateTime
@@ -63,6 +64,23 @@ class SrsTest {
         // La facilité ne descend jamais sous 1,3 et l'écart reste borné
         assertEquals(1.3, generateSequence(Schedule(at("2026-12-24T04:00"), 5)) { it.next(Grade.HARD) }.elementAt(12).ease)
         assertEquals(3650, Schedule(at("2026-12-24T04:00"), 3000).next(Grade.EASY).intervalDays)
+    }
+
+    @Test
+    fun knownAfterThreeGoodAnswers() {
+        val steps = generateSequence(Schedule.new(at("2026-12-24T21:00"))) { it.next(Grade.GOOD) }.take(4).toList()
+        assertEquals(listOf(false, false, false, true), steps.map { it.isKnown })
+        assertFalse(steps.last().next(Grade.AGAIN).isKnown)
+    }
+
+    @Test
+    fun kanjiReadingsMatchAcrossConjugations() {
+        fun known(written: String, reading: String) = Furigana.kanjiReadings(Furigana.align(written, reading))
+        val yoseta = JapaneseAnalyzer.analyze("身を寄せた").words[2]
+        assertEquals("寄せた", yoseta.surface)
+        assertEquals(known("寄せる", "よせる"), Furigana.kanjiReadings(yoseta.furigana))
+        assertTrue(known("方", "かた") != known("方", "ほう"))
+        assertTrue(known("ハンパ", "はんぱ").isEmpty())
     }
 
     @Test

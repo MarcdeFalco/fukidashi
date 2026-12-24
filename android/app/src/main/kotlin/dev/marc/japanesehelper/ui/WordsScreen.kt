@@ -184,7 +184,7 @@ private fun Review(
                     Spacer(Modifier.height(24.dp))
                     Text(stringResource(R.string.review_question), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    RubyText(Furigana.align(card.written, card.reading), MaterialTheme.colorScheme.onSurface, true, 44.sp)
+                    RubyText(Furigana.align(card.written, card.reading), MaterialTheme.colorScheme.onSurface, 44.sp)
                     Spacer(Modifier.height(16.dp))
                     if (answer == null) CircularProgressIndicator() else Answer(card, answer, tagLabel)
                 }
@@ -210,7 +210,7 @@ private fun Answer(card: StudyCard, answer: CardAnswer, tagLabel: (String, Lang)
             at += word.surface.length
             val studied = start <= card.span.last && at > card.span.first
             val color = if (studied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-            RubyText(answer.readings[i]?.let { Furigana.align(word.surface, it) } ?: word.furigana, color, true, 22.sp)
+            RubyText(answer.readings[i]?.let { Furigana.align(word.surface, it) } ?: word.furigana, color, 22.sp)
         }
     }
     Spacer(Modifier.height(12.dp))

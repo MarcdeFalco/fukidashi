@@ -17,6 +17,9 @@ enum class Grade { AGAIN, HARD, GOOD, EASY }
 data class Schedule(val due: Instant, val intervalDays: Int = 0, val ease: Double = START_EASE, val lapses: Int = 0) {
     fun isDue(now: Instant) = !due.isAfter(now)
 
+    /** Mot retenu : au moins une semaine d'écart, soit trois « su » de suite. */
+    val isKnown get() = intervalDays >= 7
+
     companion object {
         const val START_EASE = 2.5
 

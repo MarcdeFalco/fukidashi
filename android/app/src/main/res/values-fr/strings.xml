@@ -49,6 +49,7 @@
     <string name="study_tab_word">Mot</string>
     <string name="study_tab_grammar">Grammaire (%d)</string>
     <string name="study_word_hint">Touchez un mot de la phrase pour voir sa lecture, sa forme de dictionnaire, sa conjugaison, ses définitions et ses kanji.</string>
+    <string name="study_hidden_hint">Touchez un mot une fois pour vérifier sa lecture (masquée par des points), une deuxième fois pour sa forme de dictionnaire, ses définitions et ses kanji.</string>
     <string name="study_looking_up">Recherche dans le dictionnaire…</string>
     <string name="study_no_entry">Aucune entrée trouvée dans le dictionnaire.</string>
     <string name="study_base_form">forme de base : %s</string>

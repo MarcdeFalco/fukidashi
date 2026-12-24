@@ -268,6 +268,13 @@ object Kana {
 }
 
 object Furigana {
+    /**
+     * Lectures des kanji d'un mot, sans ses kana : 寄せる et 寄せた donnent tous deux 寄(よ).
+     * Connaître celles d'un mot suffit donc pour toutes ses formes conjuguées, sans confondre
+     * 方(かた) et 方(ほう).
+     */
+    fun kanjiReadings(parts: List<Ruby>): List<Ruby> = parts.filter { it.reading != null }
+
     /** Fusionne les groupes de kanji voisins : leurs lectures ne se chevauchent plus à l'affichage. */
     fun merge(parts: List<Ruby>): List<Ruby> = parts.fold(mutableListOf()) { acc, r ->
         val prev = acc.lastOrNull()

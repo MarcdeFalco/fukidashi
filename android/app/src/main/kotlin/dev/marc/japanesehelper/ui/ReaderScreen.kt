@@ -155,6 +155,8 @@ fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource)
 
         selection?.let { sel ->
             val cards by study.cards.collectAsStateWithLifecycle()
+            val furigana by study.furigana.collectAsStateWithLifecycle()
+            val knownReadings by study.knownReadings.collectAsStateWithLifecycle()
             StudySheet(
                 selection = sel,
                 onWord = vm::selectWord,
@@ -162,6 +164,9 @@ fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource)
                 tagLabel = vm::tagLabel,
                 onDismiss = vm::clearSelection,
                 onTranslate = if (DeepL.available) vm::translate else null,
+                furigana = furigana,
+                onFurigana = study::setFurigana,
+                knownReadings = knownReadings,
                 learned = remember(cards) { cards.map { it.entryId }.toSet() },
                 onLearn = { entry, key -> study.learn(sel, entry, key) },
             )

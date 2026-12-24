@@ -50,6 +50,7 @@
     <string name="study_tab_word">Word</string>
     <string name="study_tab_grammar">Grammar (%d)</string>
     <string name="study_word_hint">Tap a word in the sentence to see its reading, dictionary form, conjugation, definitions and kanji.</string>
+    <string name="study_hidden_hint">Tap a word once to check its reading (hidden by dots), and again to see its dictionary form, definitions and kanji.</string>
     <string name="study_looking_up">Looking it up in the dictionary…</string>
     <string name="study_no_entry">No dictionary entry found.</string>
     <string name="study_base_form">dictionary form: %s</string>

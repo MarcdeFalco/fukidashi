@@ -8,14 +8,17 @@ import dev.marc.japanesehelper.core.study.Grade
 import dev.marc.japanesehelper.core.study.Schedule
 import dev.marc.japanesehelper.core.study.Srs
 import dev.marc.japanesehelper.core.text.Analysis
+import dev.marc.japanesehelper.core.text.Furigana
 import dev.marc.japanesehelper.core.text.JapaneseAnalyzer
 import dev.marc.japanesehelper.core.text.Kana
+import dev.marc.japanesehelper.core.text.Ruby
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -48,6 +51,23 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
 
     val dueCount: StateFlow<Int> = combine(_cards, now) { cards, t -> cards.count { it.schedule.isDue(t) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
+
+    /** Lectures de kanji sues grâce aux mots retenus : leurs furigana ne s'affichent plus d'office. */
+    val knownReadings: StateFlow<Set<Ruby>> = _cards.map { cards ->
+        cards.filter { it.schedule.isKnown }
+            .flatMap { Furigana.kanjiReadings(Furigana.align(it.written, it.reading)) }.toSet()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    private val prefs = app.getSharedPreferences("study", android.content.Context.MODE_PRIVATE)
+
+    /** Furigana affichés d'office, ou masqués jusqu'à ce qu'on touche le mot. Réglage conservé. */
+    private val _furigana = MutableStateFlow(prefs.getBoolean("furigana", true))
+    val furigana: StateFlow<Boolean> = _furigana.asStateFlow()
+
+    fun setFurigana(shown: Boolean) {
+        _furigana.value = shown
+        prefs.edit().putBoolean("furigana", shown).apply()
+    }
 
     private val _session = MutableStateFlow<ReviewSession?>(null)
     val session: StateFlow<ReviewSession?> = _session.asStateFlow()
