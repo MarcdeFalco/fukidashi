@@ -269,7 +269,7 @@ object Grammar {
         }
         rule("noni", "〜のに", "Alors que, pourtant", "N4",
             "Opposition avec une nuance de surprise, de reproche ou de regret (« alors que… »).",
-            "約束したのに来なかった。 Il n'est pas venu alors qu'il avait promis.") { t, i -> 
+            "約束したのに来なかった。 Il n'est pas venu alors qu'il avait promis.") { t, i ->
             // Après un passé, Kuromoji coupe parfois en の + に
             i.takeIf { t[i].particle("のに") } ?: if (t[i].noun("の") && t.at(i - 1).aux("た") && t.at(i + 1).particle("に")) i + 1 else null
         }
@@ -302,7 +302,7 @@ object Grammar {
         // ---------------- Formes verbales et auxiliaires ----------------
         rule("ta", "〜た", "Passé, action accomplie", "N5",
             "Forme passée des verbes, adjectifs et de la copule ; aussi une action achevée.",
-            "食べた。 J'ai mangé.") { t, i -> 
+            "食べた。 J'ai mangé.") { t, i ->
             // 死んだ : Kuromoji y voit parfois la copule だ
             i.takeIf { t[i].aux("た") && t[i].surface in setOf("た", "だ") || t[i].aux("だ") && t[i].surface == "だ" && t.at(i - 1)?.conjForm == "連用タ接続" }
          }
@@ -350,7 +350,7 @@ object Grammar {
             "窓が開けてある。 La fenêtre a été ouverte (et l'est).") { t, i -> teForm(t, i, "ある") }
         rule("tekureru", "〜てくれる／〜てもらう／〜てあげる", "Service rendu", "N4",
             "Faire quelque chose pour quelqu'un : くれる (pour moi), もらう (je reçois le service), あげる (je le rends).",
-            "教えてくれた。 Il me l'a expliqué.") { t, i -> 
+            "教えてくれた。 Il me l'a expliqué.") { t, i ->
             teForm(t, i, "くれる", "もらう", "もらえる", "あげる", "くださる", "いただく", "いただける")
                 ?.takeIf { t[it].surface != "ください" && !(t[it].surface == "くれ" && t.ends(it + 1, comma = true)) }
         }
