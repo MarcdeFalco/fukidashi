@@ -52,6 +52,14 @@ android {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
+        // APK à installer directement (./gradlew assembleEssai) : aussi rapide que la version publiée,
+        // et à côté d'elle, car son identifiant diffère. Toujours sans clé DeepL.
+        create("essai") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".essai"
+            versionNameSuffix = "-essai"
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     // Play Store : modèles et dictionnaire dans le pack de ressources :models
@@ -82,9 +90,10 @@ android {
         }
     }
 
-    // En debug (APK installé par adb), les modèles sont dans l'APK ; en release (AAB),
+    // En debug et en essai (APK installés sans le Play Store), les modèles sont dans l'APK ; en release (AAB),
     // ils sont dans le pack :models
     sourceSets["debug"].assets.srcDir(layout.buildDirectory.dir("generated/models"))
+    sourceSets["essai"].assets.srcDir(layout.buildDirectory.dir("generated/models"))
 }
 
 // Modèles produits par export/export_models.py (non versionnés) : détecteur et encodeur

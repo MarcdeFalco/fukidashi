@@ -14,6 +14,7 @@ scripts/fetch-models.sh                  # ~320 Mo, depuis la version GitHub « 
 cd android
 ./gradlew :core:test                     # sans SDK Android ni modèles
 ./gradlew :app:assembleDebug             # SDK Android (compileSdk 36) + modèles
+./gradlew :app:assembleEssai             # APK à installer à côté de l'appli publiée (com.hanko.fukidashi.essai)
 ```
 
 JDK 17 à 21. Les tests qui demandent `test_ocr.jpg`, les modèles int8 ou un clone de
