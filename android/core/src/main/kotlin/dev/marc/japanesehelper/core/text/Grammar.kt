@@ -233,11 +233,11 @@ object Grammar {
         rule("masu", "〜ます", "Forme polie", "N5", "Rend le verbe poli (style neutre-poli, avec des inconnus).",
             "行きます。 J'y vais.") { t, i -> i.takeIf { t[i].aux("ます") } }
         rule("desu", "〜です", "Copule polie", "N5", "« Être » en style poli ; rend aussi un adjectif poli.",
-            "学生です。 Je suis étudiant.") { t, i -> i.takeIf { t[i].aux("です") } }
+            "学生です。 Je suis étudiant.") { t, i -> i.takeIf { t[i].aux("です") && !t.at(i + 1).aux("う") } }
         rule("da", "〜だ", "Copule", "N5", "« Être » en style neutre (だ, だった, で…).",
             "学生だ。 Je suis étudiant.") { t, i ->
             i.takeIf {
-                t[i].aux("だ") && t[i].conjForm != "体言接続" && t[i].conjForm != "仮定形" &&
+                t[i].aux("だ") && !t.at(i + 1).aux("う") && t[i].conjForm != "体言接続" && t[i].conjForm != "仮定形" &&
                     t.at(i - 1)?.pos3 != "助動詞語幹" && !(t[i].surface == "で" && t.at(i + 1).aux("ある"))
             }
         }
@@ -252,7 +252,7 @@ object Grammar {
         rule("teiru", "〜ている", "Action en cours, état", "N5",
             "Action en train de se faire, habitude, ou état résultant d'une action passée. " +
                 "À l'oral, souvent contracté en 〜てる.",
-            "備えていた Était doté de (état).") { t, i -> teForm(t, i, "いる", "てる") }
+            "備えていた Était doté de (état).") { t, i -> teForm(t, i, "いる") ?: i.takeIf { t[i].subVerb("てる") } }
         rule("teshimau", "〜てしまう／〜ちゃう", "Action achevée (regret)", "N4",
             "Action complètement terminée, souvent involontaire ou regrettée (« finir par », « malheureusement »).",
             "食べてしまった。 J'ai tout mangé (oups).") { t, i -> teForm(t, i, "しまう", "ちゃう", "じゃう") }
@@ -269,7 +269,20 @@ object Grammar {
             "窓が開けてある。 La fenêtre a été ouverte (et l'est).") { t, i -> teForm(t, i, "ある") }
         rule("tekureru", "〜てくれる／〜てもらう／〜てあげる", "Service rendu", "N4",
             "Faire quelque chose pour quelqu'un : くれる (pour moi), もらう (je reçois le service), あげる (je le rends).",
-            "教えてくれた。 Il me l'a expliqué.") { t, i -> teForm(t, i, "くれる", "もらう", "あげる", "くださる", "いただく") }
+            "教えてくれた。 Il me l'a expliqué.") { t, i -> 
+            teForm(t, i, "くれる", "もらう", "あげる", "くださる", "いただく")?.takeIf { t[it].surface != "ください" }
+        }
+        rule("tekudasai", "〜てください", "Demande polie", "N5", "Demande de faire quelque chose (« s'il vous plaît, … »).",
+            "待ってください。 Attendez, s'il vous plaît.") { t, i ->
+            teForm(t, i, "くださる")?.takeIf { t[it].surface == "ください" }
+        }
+        rule("nasai", "〜なさい", "Ordre", "N4", "Ordre donné par quelqu'un qui a autorité (parent, professeur), sans brutalité.",
+            "食べなさい。 Mange.") { t, i -> i.takeIf { t[i].surface == "なさい" && t.at(i - 1)?.pos1 == "動詞" } }
+        rule("naide", "〜ないで", "Sans faire ; ne fais pas", "N4",
+            "Entre deux actions : « sans … ». En fin de phrase : demande de ne pas faire (〜ないでください).",
+            "見ないで。 Ne regarde pas.") { t, i ->
+            if (t[i].aux("ない") && t.at(i + 1)?.surface == "で" && t.at(i - 1)?.pos1 == "動詞") i + 1 else null
+        }
         rule("temoii", "〜てもいい", "Permission", "N4", "« On peut », « ça ne dérange pas si… ».",
             "読んでもいいですか。 Je peux le lire ?") { t, i ->
             if (t[i].te() && t.at(i + 1).particle("も") && t.at(i + 2)?.baseForm in setOf("いい", "よい", "良い")) i + 2 else null
@@ -296,8 +309,14 @@ object Grammar {
         }
         rule("tai", "〜たい", "Désir", "N5", "« Vouloir » faire (pour soi) ; se conjugue comme un adjectif en -i.",
             "行きたい。 Je veux y aller.") { t, i -> i.takeIf { t[i].aux("たい") } }
+        rule("darou", "〜だろう／〜でしょう", "Supposition", "N4",
+            "Ce que le locuteur croit probable (« sans doute », « j'imagine ») ; sur un ton montant, cherche " +
+                "l'approbation (« non ? », « pas vrai ? »).",
+            "雨だろう。 Il va sans doute pleuvoir.") { t, i ->
+            if (t[i].aux("だ", "です") && t.at(i + 1).aux("う")) i + 1 else null
+        }
         rule("volitional", "〜う／〜よう", "Volitif", "N4", "Proposition (« faisons ») ou intention (« je vais »).",
-            "行こう！ Allons-y !") { t, i -> i.takeIf { t[i].aux("う", "よう") } }
+            "行こう！ Allons-y !") { t, i -> i.takeIf { t[i].aux("う", "よう") && !t.at(i - 1).aux("だ", "です") } }
         rule("youtoomou", "〜ようと思う", "Avoir l'intention de", "N4", "Volitif + と思う : « je pense faire », « j'ai l'intention de ».",
             "行こうと思う。 Je pense y aller.") { t, i ->
             if (t[i].aux("う", "よう") && t.at(i + 1).particle("と") && t.at(i + 2)?.baseForm in setOf("思う", "する")) i + 2 else null

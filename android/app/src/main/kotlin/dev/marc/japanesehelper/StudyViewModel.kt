@@ -8,6 +8,7 @@ import dev.marc.japanesehelper.core.study.Grade
 import dev.marc.japanesehelper.core.study.Schedule
 import dev.marc.japanesehelper.core.study.Srs
 import dev.marc.japanesehelper.core.text.Analysis
+import dev.marc.japanesehelper.core.text.DictEntry
 import dev.marc.japanesehelper.core.text.Furigana
 import dev.marc.japanesehelper.core.text.JapaneseAnalyzer
 import dev.marc.japanesehelper.core.text.Kana

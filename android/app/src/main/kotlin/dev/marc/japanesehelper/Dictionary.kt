@@ -3,8 +3,11 @@ package dev.marc.japanesehelper
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import dev.marc.japanesehelper.core.text.Analysis
+import dev.marc.japanesehelper.core.text.DictEntry
 import dev.marc.japanesehelper.core.text.Kana
 import dev.marc.japanesehelper.core.text.Lang
+import dev.marc.japanesehelper.core.text.Sense
+import dev.marc.japanesehelper.core.text.WordDictionary
 import dev.marc.japanesehelper.core.text.WordKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -12,20 +15,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
-
-/** Un sens d'une entrée : gloses + natures et remarques (codes JMdict). */
-data class Sense(val glosses: List<String>, val pos: List<String>, val misc: List<String>, val info: List<String>)
-
-data class DictEntry(
-    val id: Long,
-    val kanji: List<String>,
-    val kana: List<String>,
-    /** Lectures marquées « courantes » dans JMdict. */
-    val commonKana: List<String>,
-    val senses: List<Sense>,
-    val sensesFr: List<Sense>,
-    val common: Boolean,
-)
 
 data class KanjiInfo(
     val literal: String,
@@ -39,7 +28,7 @@ data class KanjiInfo(
 )
 
 /** JMdict + KANJIDIC (export/build_dictionary.py), en lecture seule. */
-class Dictionary private constructor(private val db: SQLiteDatabase) {
+class Dictionary private constructor(private val db: SQLiteDatabase) : WordDictionary {
     private val tags: Map<String, String> by lazy {
         db.rawQuery("SELECT name, description FROM tag", null).use { c ->
             buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) }
@@ -47,7 +36,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
     }
 
     /** Entrées dont une forme écrite est exactement [text], les plus courantes d'abord. */
-    fun lookup(text: String, limit: Int = 6): List<DictEntry> =
+    override fun lookup(text: String, limit: Int): List<DictEntry> =
         db.rawQuery(
             """SELECT e.id, e.kanji, e.kana, e.senses_en, e.senses_fr, e.common, MIN(f.rank) AS r
                FROM form f JOIN entry e ON e.id = f.entry_id

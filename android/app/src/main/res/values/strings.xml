@@ -61,6 +61,12 @@
     <string name="study_learned">✓ In my words</string>
     <string name="study_translate">Translate</string>
     <string name="study_translating">Translating…</string>
+    <string name="study_tab_sentence">Sentence</string>
+    <string name="sentence_modifies">modifies %s</string>
+    <string name="sentence_in_english">In English: %s</string>
+    <string name="sentence_ambiguous">Depending on context:</string>
+    <string name="sentence_unknown">not in the dictionary</string>
+    <string name="sentence_hint">Tap a word to open its card, or an expression to read its explanation.</string>
     <string name="study_tab_word">Word</string>
     <string name="study_tab_grammar">Grammar (%d)</string>
     <string name="study_word_hint">Tap a word in the sentence to see its reading, dictionary form, conjugation, definitions and kanji.</string>

@@ -8,6 +8,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.marc.japanesehelper.core.Detection
 import dev.marc.japanesehelper.core.text.Analysis
+import dev.marc.japanesehelper.core.text.Breakdown
+import dev.marc.japanesehelper.core.text.DictEntry
 import dev.marc.japanesehelper.core.text.GrammarPoint
 import dev.marc.japanesehelper.core.text.JapaneseAnalyzer
 import dev.marc.japanesehelper.core.text.Kana
@@ -53,6 +55,8 @@ data class Selection(
     val grammar: GrammarPoint? = null,
     /** Lectures corrigées par JMdict (indice du mot -> lecture), Kuromoji se trompant parfois. */
     val readings: Map<Int, String> = emptyMap(),
+    /** Phrase découpée en mots et tournures, avec leur sens ; null tant que le dictionnaire est consulté. */
+    val breakdown: Breakdown? = null,
     /** Traduction DeepL, demandée à la main (versions avec clé seulement). */
     val translation: BubbleText? = null,
 )
@@ -269,6 +273,9 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                 _selection.update { if (it?.detection == detection) it.copy(analysis = analysis) else it }
                 val readings = runCatching { withContext(Dispatchers.IO) { dictionary.await().readings(analysis) } }.getOrDefault(emptyMap())
                 _selection.update { if (it?.analysis == analysis) it.copy(readings = readings) else it }
+                runCatching { withContext(Dispatchers.IO) { Breakdown.of(analysis, dictionary.await(), readings) } }
+                    .onSuccess { b -> _selection.update { if (it?.analysis == analysis) it.copy(breakdown = b) else it } }
+                    .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else report(R.string.error_lookup, it) }
             }
         }
     }

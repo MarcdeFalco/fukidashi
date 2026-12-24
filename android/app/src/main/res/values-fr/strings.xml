@@ -60,6 +60,12 @@
     <string name="study_learned">✓ Dans mes mots</string>
     <string name="study_translate">Traduire</string>
     <string name="study_translating">Traduction…</string>
+    <string name="study_tab_sentence">Phrase</string>
+    <string name="sentence_modifies">qualifie %s</string>
+    <string name="sentence_in_english">En anglais : %s</string>
+    <string name="sentence_ambiguous">Selon le contexte :</string>
+    <string name="sentence_unknown">absent du dictionnaire</string>
+    <string name="sentence_hint">Touchez un mot pour ouvrir sa fiche, une tournure pour lire son explication.</string>
     <string name="study_tab_word">Mot</string>
     <string name="study_tab_grammar">Grammaire (%d)</string>
     <string name="study_word_hint">Touchez un mot de la phrase pour voir sa lecture, sa forme de dictionnaire, sa conjugaison, ses définitions et ses kanji.</string>

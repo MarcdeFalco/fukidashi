@@ -52,16 +52,16 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.marc.japanesehelper.BubbleText
-import dev.marc.japanesehelper.DictEntry
 import dev.marc.japanesehelper.EInk
 import dev.marc.japanesehelper.KanjiInfo
 import dev.marc.japanesehelper.Selection
-import dev.marc.japanesehelper.Sense
 import dev.marc.japanesehelper.WordInfo
 import dev.marc.japanesehelper.core.text.Analysis
+import dev.marc.japanesehelper.core.text.DictEntry
 import dev.marc.japanesehelper.core.text.Furigana
 import dev.marc.japanesehelper.core.text.GrammarPoint
 import dev.marc.japanesehelper.core.text.Lang
+import dev.marc.japanesehelper.core.text.Sense
 import dev.marc.japanesehelper.core.text.text
 import androidx.compose.ui.res.stringResource
 import dev.marc.japanesehelper.R
@@ -73,7 +73,7 @@ import dev.marc.japanesehelper.core.text.WordKind
 
 /** Couleur d'un mot selon sa nature, pour lire la structure de la phrase d'un coup d'œil. */
 @Composable
-private fun kindColor(kind: WordKind): Color {
+internal fun kindColor(kind: WordKind): Color {
     val dark = MaterialTheme.colorScheme.background.let { it.red + it.green + it.blue < 1.5f }
     return when (kind) {
         WordKind.VERB -> if (dark) Color(0xFF82B1FF) else Color(0xFF1565C0)
@@ -85,6 +85,10 @@ private fun kindColor(kind: WordKind): Color {
         else -> MaterialTheme.colorScheme.onSurface
     }
 }
+
+private const val TAB_SENTENCE = 0
+private const val TAB_WORD = 1
+private const val TAB_GRAMMAR = 2
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,8 +115,13 @@ fun StudySheet(
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     // Mots dont on a demandé la lecture dans cette bulle
     var revealed by remember(selection.analysis) { mutableStateOf(emptySet<Int>()) }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(TAB_SENTENCE) }
     val clipboard = LocalClipboardManager.current
+    // Un mot touché ouvre sa fiche ; touché de nouveau, on revient à la phrase
+    val openWord: (Int) -> Unit = { i ->
+        tab = if (selection.word == i && tab == TAB_WORD) TAB_SENTENCE else TAB_WORD
+        if (selection.word != i || tab == TAB_SENTENCE) onWord(i)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -138,7 +147,7 @@ fun StudySheet(
                         // Lecture masquée : un premier toucher la montre, le suivant ouvre la fiche du mot
                         Sentence(analysis, selection.readings, selection.word, highlight, hidden) { i ->
                             revealed = revealed + i
-                            if (i !in hidden) onWord(i)
+                            if (i !in hidden) openWord(i)
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -157,14 +166,16 @@ fun StudySheet(
                     }
                     if (analysis != null) {
                         TabRow(selectedTabIndex = tab) {
-                            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.study_tab_word)) })
-                            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.study_tab_grammar, analysis.grammar.distinctBy { it.point }.size)) })
+                            Tab(selected = tab == TAB_SENTENCE, onClick = { tab = TAB_SENTENCE }, text = { Text(stringResource(R.string.study_tab_sentence)) })
+                            Tab(selected = tab == TAB_WORD, onClick = { tab = TAB_WORD }, text = { Text(stringResource(R.string.study_tab_word)) })
+                            Tab(selected = tab == TAB_GRAMMAR, onClick = { tab = TAB_GRAMMAR }, text = { Text(stringResource(R.string.study_tab_grammar, analysis.grammar.distinctBy { it.point }.size)) })
                         }
                         // Seul le contenu de l'onglet défile : la phrase reste visible
                         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                             Spacer(Modifier.height(12.dp))
                             when (tab) {
-                                0 -> WordTab(analysis, hidden.isNotEmpty(), selection.word, selection.wordInfo, selection.readings, lang, label, learned, onLearn)
+                                TAB_SENTENCE -> SentenceTab(analysis, selection.breakdown, selection.readings, hidden, lang, openWord)
+                                TAB_WORD -> WordTab(analysis, hidden.isNotEmpty(), selection.word, selection.wordInfo, selection.readings, lang, label, learned, onLearn)
                                 else -> GrammarTab(analysis, selection.grammar, lang, onGrammar)
                             }
                             Spacer(Modifier.height(24.dp))
@@ -178,7 +189,7 @@ fun StudySheet(
 }
 
 @Composable
-private fun Loading(label: String) {
+internal fun Loading(label: String) {
     Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         Spacer(Modifier.width(12.dp))
@@ -186,11 +197,12 @@ private fun Loading(label: String) {
     }
 }
 
-/** Lecture du mot [i], corrigée par JMdict au besoin. */
-private fun rubyOf(analysis: Analysis, readings: Map<Int, String>, i: Int): List<Ruby> =
+/** Lecture du mot [i], corrigée par JMdict au besoin ; des points si elle est masquée. */
+internal fun rubyOf(analysis: Analysis, readings: Map<Int, String>, i: Int, hidden: Boolean = false): List<Ruby> =
     analysis.words[i].let { w -> readings[i]?.let { Furigana.align(w.surface, it) } ?: w.furigana }
+        .map { if (hidden && it.reading != null) it.copy(reading = "・".repeat(it.text.length)) else it }
 
-/** La phrase, mot par mot, avec furigana (des points pour les lectures masquées, [hidden]) ; chaque mot se touche. */
+/** La phrase, mot par mot, avec furigana ; chaque mot se touche. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Sentence(
@@ -216,9 +228,7 @@ private fun Sentence(
                     .then(if (word.isClickable) Modifier.clickable { onWord(i) } else Modifier)
                     .padding(horizontal = 2.dp),
             ) {
-                val parts = rubyOf(analysis, readings, i)
-                    .map { if (i in hidden && it.reading != null) it.copy(reading = "・".repeat(it.text.length)) else it }
-                RubyText(parts, kindColor(word.kind), 26.sp)
+                RubyText(rubyOf(analysis, readings, i, i in hidden), kindColor(word.kind), 26.sp)
             }
         }
     }
