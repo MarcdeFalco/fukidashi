@@ -75,6 +75,14 @@
     <string name="types_unsure">%s: possible, depending on context</string>
     <string name="types_clue">Clue: %s</string>
     <string name="study_tab_word">Word</string>
+    <string name="name_question">Character name?</string>
+    <string name="name_keep">Remember “%s”</string>
+    <string name="name_forget">Forget the name “%s”</string>
+    <string name="name_other">Split differently</string>
+    <string name="name_title">Character name</string>
+    <string name="name_hint">Tap the first character of the name, then the last. It will be recognized in every bubble.</string>
+    <string name="name_cancel">Cancel</string>
+    <string name="error_names">Could not save the name</string>
     <string name="study_tab_grammar">Grammar (%d)</string>
     <string name="study_word_hint">Tap a word in the sentence to see its reading, dictionary form, conjugation, definitions and kanji.</string>
     <string name="study_hidden_hint">Tap a word once to check its reading (hidden by dots), and again to see its dictionary form, definitions and kanji.</string>

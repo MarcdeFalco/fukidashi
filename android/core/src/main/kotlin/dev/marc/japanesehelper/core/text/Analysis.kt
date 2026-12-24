@@ -12,6 +12,8 @@ data class Token(
     val conjForm: String,
     val baseForm: String,
     val reading: String?,
+    /** Nom de personnage repéré par Names, inconnu de Kuromoji. */
+    val isName: Boolean = false,
 ) {
     val isContent get() = pos1 !in setOf("記号")
 }
@@ -45,6 +47,9 @@ data class Ruby(val text: String, val reading: String? = null)
 data class Word(val tokens: List<Token>, val firstToken: Int, val kind: WordKind) {
     val surface = tokens.joinToString("") { it.surface }
     val lastToken get() = firstToken + tokens.size - 1
+
+    /** Nom de personnage, avec ou sans ちゃん ; [name] sans lui. */
+    val name: String? get() = tokens.firstOrNull { it.isName }?.surface
 
     /** Morceau principal (hors préfixe). */
     val head get() = tokens.firstOrNull { it.pos1 != "接頭詞" } ?: tokens.first()
@@ -181,17 +186,21 @@ object JapaneseAnalyzer {
         tokenizer.tokenize("準備")
     }
 
-    fun analyze(text: String): Analysis {
-        val tokens = tokenizer.tokenize(text).map { k ->
+    /** [names] : noms de personnages retenus par le lecteur (voir Names). */
+    fun analyze(text: String, names: Set<String> = emptySet()): Analysis {
+        val tokens = Names.tokenize(text, names, ::tokenize)
+        val words = group(tokens)
+        return Analysis(text, tokens, words, Grammar.detect(tokens))
+    }
+
+    private fun tokenize(text: String): List<Token> =
+        tokenizer.tokenize(text).map { k ->
             Token(
                 k.surface, k.partOfSpeechLevel1, k.partOfSpeechLevel2, k.partOfSpeechLevel3,
                 k.conjugationType, k.conjugationForm, k.baseForm,
                 k.reading.takeIf { it != "*" }?.let(Kana::toHiragana),
             )
         }
-        val words = group(tokens)
-        return Analysis(text, tokens, words, Grammar.detect(tokens))
-    }
 
     /** Regroupe les morceaux en mots (règles sur les natures IPADIC). */
     internal fun group(tokens: List<Token>): List<Word> {

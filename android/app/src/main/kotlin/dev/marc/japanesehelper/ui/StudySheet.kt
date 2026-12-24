@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -109,6 +110,9 @@ fun StudySheet(
     learned: Set<Long> = emptySet(),
     /** Ajoute une entrée à « Mes mots », avec la forme sous laquelle elle a été trouvée. */
     onLearn: (DictEntry, String) -> Unit = { _, _ -> },
+    /** Noms de personnages retenus ; [onName] en ajoute (true) ou en oublie un (false). */
+    names: Set<String> = emptySet(),
+    onName: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val lang = contentLang()
     val label: (String) -> String = { tagLabel(it, lang) }
@@ -178,7 +182,15 @@ fun StudySheet(
                             Spacer(Modifier.height(12.dp))
                             when (tab) {
                                 TAB_SENTENCE -> SentenceTab(analysis, selection.breakdown, selection.readings, hidden, lang, typesShown, { typesShown = !typesShown }, openWord)
-                                TAB_WORD -> WordTab(analysis, hidden.isNotEmpty(), selection.word, selection.wordInfo, selection.readings, lang, label, learned, onLearn)
+                                TAB_WORD -> {
+                                    WordTab(analysis, hidden.isNotEmpty(), selection.word, selection.wordInfo, selection.readings, lang, label, learned, onLearn)
+                                    selection.word?.let { i ->
+                                        CharacterName(analysis, i, names) { name, known ->
+                                            tab = TAB_SENTENCE
+                                            onName(name, known)
+                                        }
+                                    }
+                                }
                                 else -> GrammarTab(analysis, selection.grammar, lang, onGrammar)
                             }
                             Spacer(Modifier.height(24.dp))
@@ -198,6 +210,63 @@ internal fun Loading(label: String) {
         Spacer(Modifier.width(12.dp))
         Text(label)
     }
+}
+
+/**
+ * Nom de personnage que l'analyse ne connaît pas. S'il est déjà repéré, un toucher le retient ; sinon
+ * on montre ses caractères dans la bulle, car un nom haché (よ + つば) déborde du mot touché.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CharacterName(analysis: Analysis, index: Int, names: Set<String>, onName: (String, Boolean) -> Unit) {
+    val word = analysis.words[index]
+    var choosing by remember(analysis, index) { mutableStateOf(false) }
+    val found = word.name
+    Spacer(Modifier.height(8.dp))
+    when (found) {
+        null -> TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.name_question)) }
+        in names -> TextButton(onClick = { onName(found, false) }) { Text(stringResource(R.string.name_forget, found)) }
+        else -> Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onName(found, true) }) { Text(stringResource(R.string.name_keep, found)) }
+            TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.name_other)) }
+        }
+    }
+    if (!choosing) return
+    val start = analysis.words.take(index).sumOf { it.surface.length }
+    var range by remember { mutableStateOf(start until start + word.surface.length) }
+    // Premier toucher : début du nom ; second : fin
+    var first by remember { mutableStateOf<Int?>(null) }
+    val name = analysis.text.substring(range).trim()
+    AlertDialog(
+        onDismissRequest = { choosing = false },
+        title = { Text(stringResource(R.string.name_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.name_hint))
+                FlowRow(Modifier.padding(top = 12.dp)) {
+                    analysis.text.forEachIndexed { i, c ->
+                        Text(
+                            c.toString(), fontSize = 28.sp,
+                            modifier = Modifier
+                                .background(if (i in range) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                .clickable(enabled = c.isLetter()) {
+                                    val f = first
+                                    range = if (f == null) i..i else minOf(f, i)..maxOf(f, i)
+                                    first = if (f == null) i else null
+                                }
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.length in 2..12 && name.all { it.isLetter() }, onClick = { choosing = false; onName(name, true) }) {
+                Text(stringResource(R.string.name_keep, name))
+            }
+        },
+        dismissButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.name_cancel)) } },
+    )
 }
 
 /** Lecture du mot [i], corrigée par JMdict au besoin ; des points si elle est masquée. */

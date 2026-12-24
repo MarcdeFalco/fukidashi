@@ -74,6 +74,14 @@
     <string name="types_unsure">%s : possible, selon le contexte</string>
     <string name="types_clue">Indice : %s</string>
     <string name="study_tab_word">Mot</string>
+    <string name="name_question">Nom de personnage ?</string>
+    <string name="name_keep">Retenir « %s »</string>
+    <string name="name_forget">Oublier le nom « %s »</string>
+    <string name="name_other">Autre découpage</string>
+    <string name="name_title">Nom de personnage</string>
+    <string name="name_hint">Touchez le premier caractère du nom, puis le dernier. Il sera reconnu dans toutes les bulles.</string>
+    <string name="name_cancel">Annuler</string>
+    <string name="error_names">Impossible d\'enregistrer le nom</string>
     <string name="study_tab_grammar">Grammaire (%d)</string>
     <string name="study_word_hint">Touchez un mot de la phrase pour voir sa lecture, sa forme de dictionnaire, sa conjugaison, ses définitions et ses kanji.</string>
     <string name="study_hidden_hint">Touchez un mot une fois pour vérifier sa lecture (masquée par des points), une deuxième fois pour sa forme de dictionnaire, ses définitions et ses kanji.</string>

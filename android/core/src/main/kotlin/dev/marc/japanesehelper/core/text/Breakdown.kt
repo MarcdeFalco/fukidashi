@@ -176,6 +176,7 @@ data class Breakdown(val blocks: List<Block>, val words: List<WordReading>) {
         /** Entrées et sens les plus vraisemblables : même nature, même lecture, puis l'ordre de JMdict. */
         private fun senses(analysis: Analysis, index: Int, dict: WordDictionary, readings: Map<Int, String>): List<EntrySense> {
             val word = analysis.words[index]
+            if (word.name != null) return named(word, dict)
             val head = word.head
             // 三千円 : la définition de 三 seul n'aiderait pas
             val parts = if (word.kind == WordKind.NUMBER) emptyList() else listOf(head.baseForm.takeIf { it != "*" } ?: head.surface, head.surface)
@@ -201,6 +202,14 @@ data class Breakdown(val blocks: List<Block>, val words: List<WordReading>) {
                 return listOf(first) + others.take(2)
             }
             return emptyList()
+        }
+
+        /** Un nom n'a pas de sens à donner (よつば n'est pas le trèfle), sauf un mot familier allongé : とーちゃん = とうちゃん. */
+        private fun named(word: Word, dict: WordDictionary): List<EntrySense> {
+            if (word.tokens.size == 1) return emptyList()
+            val keys = listOf(word.surface, word.surface.replace('ー', 'う'), word.surface.replace('ー', 'あ'))
+            val entry = keys.distinct().firstNotNullOfOrNull { dict.lookup(it, 1).firstOrNull() } ?: return emptyList()
+            return listOf(EntrySense(entry, entry.senses.first(), entry.sensesFr.firstOrNull()))
         }
 
         private fun usuallyKana(e: DictEntry) = e.kanji.isEmpty() || e.senses.any { "uk" in it.misc }

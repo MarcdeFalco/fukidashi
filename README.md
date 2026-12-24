@@ -11,7 +11,8 @@ bubbles are detected, and tapping a bubble opens a study screen with furigana, t
 (reading, dictionary form, conjugation breakdown, definitions, kanji) and the grammar points
 of the sentence, explained in English or French. The “Sentence” tab goes through it word by word:
 reading, meaning, role, with multi-word expressions explained as a whole. It also asks what kind of sentence it
-is (question, command, condition, quotation…), then shows the clue that tells. “Learn” keeps a word with its sentence in
+is (question, command, condition, quotation…), then shows the clue that tells. Character names
+the analyzer splits wrongly (よつば) can be remembered from a word’s card. “Learn” keeps a word with its sentence in
 “My words”, where the app has you review it at growing intervals. Furigana can stay hidden until you tap a word, and those of words you know
 are no longer shown up front.
 
