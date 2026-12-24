@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Traduction par DeepL, réservée aux versions de développement -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application>
         <!-- Test de vitesse, lancé par adb (android/bench.sh) -->
         <activity

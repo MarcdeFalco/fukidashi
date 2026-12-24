@@ -1,7 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- ONNX Runtime ajoute ces deux permissions pour sa télémétrie. Sans INTERNET, Android refuse
+         toute connexion : c'est ce qui garantit que l'appli publiée n'envoie rien -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove" />
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
@@ -18,6 +27,11 @@
         <uses-native-library
             android:name="libcdsprpc.so"
             android:required="false" />
+        <!-- Télémétrie d'ONNX Runtime (envoi à Microsoft) : sans ce composant, elle ne démarre pas -->
+        <provider
+            android:name="ai.onnxruntime.TelemetryInitializer"
+            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
+            tools:node="remove" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
