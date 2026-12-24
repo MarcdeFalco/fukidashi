@@ -1,8 +1,10 @@
 package dev.marc.japanesehelper.ui
 
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -25,21 +27,27 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,9 +66,11 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,8 +86,10 @@ import dev.marc.japanesehelper.StudyViewModel
 import dev.marc.japanesehelper.core.Box as TextBox
 import dev.marc.japanesehelper.core.Detection
 import dev.marc.japanesehelper.core.TextKind
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private val BubbleColor = Color(0xFF4FC3F7)
 private val FreeTextColor = Color(0xFFFFB74D)
@@ -85,13 +97,16 @@ private val SelectedColor = Color(0xFFFFEB3B)
 
 @Composable
 fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource) {
-    val pager = rememberPagerState { source.pageCount }
+    val pager = rememberPagerState(initialPage = vm.startPage) { source.pageCount }
     val detections by vm.detections.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
     val modelsReady by vm.modelsReady.collectAsStateWithLifecycle()
     val loadingStatus by vm.loadingStatus.collectAsStateWithLifecycle()
     var zoomed by remember { mutableStateOf(false) }
+    var goToOpen by rememberSaveable { mutableStateOf(false) }
     val jumpTo by vm.jumpTo.collectAsStateWithLifecycle()
+    /** Pages que le téléphone ne sait pas décoder (image abîmée ou format inconnu). */
+    val unreadablePages = remember { mutableStateSetOf<Int>() }
     LaunchedEffect(jumpTo, source) {
         jumpTo?.let {
             pager.scrollToPage(it)
@@ -122,13 +137,16 @@ fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource)
                 detections = detections[page].orEmpty(),
                 selected = selection?.takeIf { it.page == page }?.detection,
                 onLoaded = { vm.detect(page, it) },
+                onFailed = { unreadablePages += page },
                 onTapDetection = { bitmap, det -> vm.read(page, bitmap, det) },
                 onTapEmpty = vm::clearSelection,
                 onZoomChanged = { if (page == pager.currentPage) zoomed = it },
             )
         }
 
+        val unreadable = pager.currentPage in unreadablePages
         val status = when {
+            unreadable -> stringResource(R.string.reader_unreadable)
             !modelsReady -> stringResource(loadingStatus)
             detections[pager.currentPage] == null -> stringResource(R.string.reader_detecting)
             else -> detections[pager.currentPage]!!.size.let { pluralStringResource(R.plurals.reader_zones, it, it) }
@@ -142,8 +160,22 @@ fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource)
                 .statusBarsPadding()
                 .padding(8.dp)
                 .background(if (EInk.isEInk) Color.White else Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.small)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .clickable(enabled = source.pageCount > 1, onClickLabel = stringResource(R.string.reader_go_to)) { goToOpen = true }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
         )
+
+        if (goToOpen) {
+            GoToPageDialog(
+                current = pager.currentPage,
+                pageCount = source.pageCount,
+                onGo = { page ->
+                    goToOpen = false
+                    vm.clearSelection()
+                    scope.launch { pager.scrollToPage(page) }
+                },
+                onDismiss = { goToOpen = false },
+            )
+        }
 
         // Livre papier : photographier la page suivante
         if (source is CapturedPages && selection == null) {
@@ -174,6 +206,35 @@ fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource)
     }
 }
 
+/** Choix d'une page au curseur, qui va de droite à gauche comme les pages. */
+@Composable
+private fun GoToPageDialog(current: Int, pageCount: Int, onGo: (Int) -> Unit, onDismiss: () -> Unit) {
+    var target by rememberSaveable { mutableIntStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.reader_go_to)) },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${target + 1} / $pageCount", style = MaterialTheme.typography.titleLarge)
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Slider(
+                        value = target.toFloat(),
+                        onValueChange = { target = it.roundToInt().coerceIn(0, pageCount - 1) },
+                        valueRange = 0f..(pageCount - 1).toFloat(),
+                    )
+                }
+                // Réglage fin : un curseur de 200 pages est trop serré pour viser juste
+                Row {
+                    TextButton(onClick = { target++ }, enabled = target < pageCount - 1) { Text("← +1") }
+                    TextButton(onClick = { target-- }, enabled = target > 0) { Text("−1 →") }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onGo(target) }) { Text(stringResource(R.string.ok)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
 /** Placement de l'image ajustée à l'écran (avant zoom). */
 private class Fit(bitmap: Bitmap, container: IntSize) {
     val scale = minOf(container.width.toFloat() / bitmap.width, container.height.toFloat() / bitmap.height)
@@ -190,11 +251,22 @@ private fun PageView(
     detections: List<Detection>,
     selected: Detection?,
     onLoaded: (Bitmap) -> Unit,
+    onFailed: () -> Unit,
     onTapDetection: (Bitmap, Detection) -> Unit,
     onTapEmpty: () -> Unit,
     onZoomChanged: (Boolean) -> Unit,
 ) {
-    val bitmap by produceState<Bitmap?>(null, source, page) { value = runCatching { source.load(page) }.getOrNull() }
+    val bitmap by produceState<Bitmap?>(null, source, page) {
+        value = try {
+            source.load(page)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w("ReaderScreen", "Page ${page + 1} illisible", e)
+            onFailed()
+            null
+        }
+    }
     LaunchedEffect(bitmap) { bitmap?.let(onLoaded) }
 
     var size by remember { mutableStateOf(IntSize.Zero) }

@@ -13,6 +13,9 @@ of the sentence, explained in English or French. “Learn” keeps a word with i
 “My words”, where the app has you review it at growing intervals. Furigana can stay hidden until you tap a word, and those of words you know
 are no longer shown up front.
 
+CBZ and ZIP files open in place, without a copy, whatever their size; the home screen offers to
+resume the latest ones at the page you reached.
+
 Everything runs on the phone: on the NPU of Snapdragon chips (ONNX Runtime + Qualcomm QNN),
 otherwise on the CPU.
 

@@ -13,6 +13,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,7 +64,8 @@ class MainActivity : ComponentActivity() {
                     current == null -> HomeScreen(vm, study, onAbout = { aboutOpen = true })
                     else -> {
                         BackHandler { vm.close() }
-                        ReaderScreen(vm, study, current)
+                        // Autre archive : pager et zoom repartent de zéro. Une séance photo garde les siens.
+                        key(if (current is CapturedPages) CapturedPages::class else current) { ReaderScreen(vm, study, current) }
                     }
                 }
 
