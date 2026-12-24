@@ -42,6 +42,8 @@ et l'adresse dans `scripts/fetch-models.sh`.
 - L'appli publiée n'envoie rien sur Internet (promesse de `docs/privacy.html`). DeepL n'est actif
   que dans les versions de développement, si `deepl.key` est dans `android/local.properties`. Ne
   jamais passer la clé au type `release` : elle partirait dans l'AAB.
+- ONNX Runtime (1.29, Android) envoie par défaut une télémétrie à Microsoft. `AndroidManifest.xml` retire son
+  composant et la permission INTERNET ; `checkReleaseOffline` fait échouer la compilation s'ils reviennent.
 - `versionCode` augmente à chaque envoi sur la Play Console.
 
 ## Choix techniques à ne pas défaire sans mesurer
