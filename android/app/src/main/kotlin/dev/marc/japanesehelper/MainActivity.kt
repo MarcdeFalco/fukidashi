@@ -27,9 +27,11 @@ import androidx.core.content.IntentCompat
 import dev.marc.japanesehelper.ui.CameraScreen
 import dev.marc.japanesehelper.ui.HomeScreen
 import dev.marc.japanesehelper.ui.ReaderScreen
+import dev.marc.japanesehelper.ui.WordsScreen
 
 class MainActivity : ComponentActivity() {
     private val vm: ReaderViewModel by viewModels()
+    private val study: StudyViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,6 +43,8 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 val vm = vm
                 val source by vm.source.collectAsStateWithLifecycle()
+                val wordsOpen by study.open.collectAsStateWithLifecycle()
+                val studyError by study.error.collectAsStateWithLifecycle()
                 val error by vm.error.collectAsStateWithLifecycle()
 
                 val cameraOpen by vm.cameraOpen.collectAsStateWithLifecycle()
@@ -56,18 +60,20 @@ class MainActivity : ComponentActivity() {
                         BackHandler { vm.closeCamera() }
                         CameraScreen(vm.capturesDir, onCaptured = vm::onPhotoCaptured, onClose = vm::closeCamera)
                     }
-                    current == null -> HomeScreen(vm, onAbout = { aboutOpen = true })
+                    wordsOpen -> WordsScreen(study, vm::tagLabel)
+                    current == null -> HomeScreen(vm, study, onAbout = { aboutOpen = true })
                     else -> {
                         BackHandler { vm.close() }
                         // Autre archive : pager et zoom repartent de zéro. Une séance photo garde les siens.
-                        key(if (current is CapturedPages) CapturedPages::class else current) { ReaderScreen(vm, current) }
+                        key(if (current is CapturedPages) CapturedPages::class else current) { ReaderScreen(vm, study, current) }
                     }
                 }
 
-                error?.let {
+                (error ?: studyError)?.let {
+                    val dismiss = if (error != null) vm::dismissError else study::dismissError
                     AlertDialog(
-                        onDismissRequest = vm::dismissError,
-                        confirmButton = { TextButton(onClick = vm::dismissError) { Text(stringResource(R.string.ok)) } },
+                        onDismissRequest = dismiss,
+                        confirmButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.ok)) } },
                         text = { Text(it) },
                     )
                 }
@@ -76,6 +82,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun appVersion(): String = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+
+    override fun onResume() {
+        super.onResume()
+        study.refresh()
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -90,6 +101,8 @@ class MainActivity : ComponentActivity() {
             Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
             else -> emptyList()
         }
-        if (uris.isNotEmpty()) vm.open(uris)
+        if (uris.isEmpty()) return
+        study.closeWords()
+        vm.open(uris)
     }
 }

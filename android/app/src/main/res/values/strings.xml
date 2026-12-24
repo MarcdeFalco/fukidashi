@@ -57,11 +57,14 @@
     <string name="study_analyzing">Analyzing…</string>
     <string name="study_furigana">Furigana</string>
     <string name="study_copy">Copy</string>
+    <string name="study_learn">+ Learn</string>
+    <string name="study_learned">✓ In my words</string>
     <string name="study_translate">Translate</string>
     <string name="study_translating">Translating…</string>
     <string name="study_tab_word">Word</string>
     <string name="study_tab_grammar">Grammar (%d)</string>
     <string name="study_word_hint">Tap a word in the sentence to see its reading, dictionary form, conjugation, definitions and kanji.</string>
+    <string name="study_hidden_hint">Tap a word once to check its reading (hidden by dots), and again to see its dictionary form, definitions and kanji.</string>
     <string name="study_looking_up">Looking it up in the dictionary…</string>
     <string name="study_no_entry">No dictionary entry found.</string>
     <string name="study_base_form">dictionary form: %s</string>
@@ -82,6 +85,42 @@
     <string name="grammar_quote">“%s”</string>
     <string name="grammar_times">(%d times)</string>
     <string name="grammar_example">e.g. %s</string>
+
+    <!-- My words: list and review -->
+    <string name="words_title">My words</string>
+    <plurals name="home_words_due">
+        <item quantity="one">My words · %d to review</item>
+        <item quantity="other">My words · %d to review</item>
+    </plurals>
+    <plurals name="words_review">
+        <item quantity="one">Review %d word</item>
+        <item quantity="other">Review %d words</item>
+    </plurals>
+    <string name="words_nothing_due">Nothing to review right now.</string>
+    <string name="words_empty">No words yet. While reading, tap a word, then “Learn”: it is kept here with its sentence, and the app has you review it at the right time.</string>
+    <string name="words_due_now">to review</string>
+    <string name="words_due_in">in %s</string>
+    <string name="words_remove">Remove</string>
+    <string name="words_remove_confirm">Remove “%s” from your words? Its progress will be lost.</string>
+    <string name="words_cancel">Cancel</string>
+    <string name="review_remaining">Left: %d</string>
+    <string name="review_question">Reading and meaning of this word?</string>
+    <string name="review_show">Show the answer</string>
+    <string name="review_again">Forgot</string>
+    <string name="review_hard">Hard</string>
+    <string name="review_good">Good</string>
+    <string name="review_easy">Easy</string>
+    <string name="review_soon">soon</string>
+    <string name="review_finished">Session finished</string>
+    <plurals name="review_done">
+        <item quantity="one">%d word reviewed</item>
+        <item quantity="other">%d words reviewed</item>
+    </plurals>
+    <string name="review_close">Back to my words</string>
+    <string name="interval_days">%d d</string>
+    <string name="interval_months">%d mo</string>
+    <string name="interval_years">%d yr</string>
+    <string name="error_words">My words</string>
 
     <!-- Camera -->
     <string name="camera_permission">Camera access is needed to photograph a page.</string>

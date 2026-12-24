@@ -56,11 +56,14 @@
     <string name="study_analyzing">Analyse…</string>
     <string name="study_furigana">Furigana</string>
     <string name="study_copy">Copier</string>
+    <string name="study_learn">+ Apprendre</string>
+    <string name="study_learned">✓ Dans mes mots</string>
     <string name="study_translate">Traduire</string>
     <string name="study_translating">Traduction…</string>
     <string name="study_tab_word">Mot</string>
     <string name="study_tab_grammar">Grammaire (%d)</string>
     <string name="study_word_hint">Touchez un mot de la phrase pour voir sa lecture, sa forme de dictionnaire, sa conjugaison, ses définitions et ses kanji.</string>
+    <string name="study_hidden_hint">Touchez un mot une fois pour vérifier sa lecture (masquée par des points), une deuxième fois pour sa forme de dictionnaire, ses définitions et ses kanji.</string>
     <string name="study_looking_up">Recherche dans le dictionnaire…</string>
     <string name="study_no_entry">Aucune entrée trouvée dans le dictionnaire.</string>
     <string name="study_base_form">forme de base : %s</string>
@@ -81,6 +84,45 @@
     <string name="grammar_quote">« %s »</string>
     <string name="grammar_times">(%d fois)</string>
     <string name="grammar_example">Ex. : %s</string>
+
+    <!-- Mes mots : liste et révision -->
+    <string name="words_title">Mes mots</string>
+    <plurals name="home_words_due">
+        <item quantity="one">Mes mots · %d à réviser</item>
+        <item quantity="many">Mes mots · %d à réviser</item>
+        <item quantity="other">Mes mots · %d à réviser</item>
+    </plurals>
+    <plurals name="words_review">
+        <item quantity="one">Réviser %d mot</item>
+        <item quantity="many">Réviser %d mots</item>
+        <item quantity="other">Réviser %d mots</item>
+    </plurals>
+    <string name="words_nothing_due">Rien à réviser pour le moment.</string>
+    <string name="words_empty">Aucun mot pour l\'instant. Pendant la lecture, touchez un mot puis « Apprendre » : il sera gardé ici avec sa phrase, et l\'appli vous le fera réviser au bon moment.</string>
+    <string name="words_due_now">à réviser</string>
+    <string name="words_due_in">dans %s</string>
+    <string name="words_remove">Retirer</string>
+    <string name="words_remove_confirm">Retirer « %s » de vos mots ? Sa progression sera perdue.</string>
+    <string name="words_cancel">Annuler</string>
+    <string name="review_remaining">Reste : %d</string>
+    <string name="review_question">Lecture et sens de ce mot ?</string>
+    <string name="review_show">Voir la réponse</string>
+    <string name="review_again">Oublié</string>
+    <string name="review_hard">Difficile</string>
+    <string name="review_good">Su</string>
+    <string name="review_easy">Facile</string>
+    <string name="review_soon">bientôt</string>
+    <string name="review_finished">Séance terminée</string>
+    <plurals name="review_done">
+        <item quantity="one">%d mot révisé</item>
+        <item quantity="many">%d mots révisés</item>
+        <item quantity="other">%d mots révisés</item>
+    </plurals>
+    <string name="review_close">Retour à mes mots</string>
+    <string name="interval_days">%d j</string>
+    <string name="interval_months">%d mois</string>
+    <string name="interval_years">%d ans</string>
+    <string name="error_words">Mes mots</string>
 
     <!-- Caméra -->
     <string name="camera_permission">L\'accès à la caméra est nécessaire pour photographier une page.</string>

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -29,10 +30,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.marc.japanesehelper.R
 import dev.marc.japanesehelper.ReaderViewModel
 import dev.marc.japanesehelper.RecentArchive
+import dev.marc.japanesehelper.StudyViewModel
 
 /** Selon l'appli qui range le fichier, un CBZ est annoncé sous l'un ou l'autre de ces types. */
 private val ARCHIVE_TYPES = arrayOf(
@@ -47,11 +50,12 @@ private val ARCHIVE_TYPES = arrayOf(
 private const val SHOWN_RECENTS = 5
 
 @Composable
-fun HomeScreen(vm: ReaderViewModel, onAbout: () -> Unit) {
+fun HomeScreen(vm: ReaderViewModel, study: StudyViewModel, onAbout: () -> Unit) {
     val modelsReady by vm.modelsReady.collectAsStateWithLifecycle()
     val loadingStatus by vm.loadingStatus.collectAsStateWithLifecycle()
     val opening by vm.opening.collectAsStateWithLifecycle()
     val recents by vm.recents.collectAsStateWithLifecycle()
+    val due by study.dueCount.collectAsStateWithLifecycle()
     val pickImages = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.open(it) }
     val pickCbz = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { vm.open(listOf(it)) }
@@ -86,6 +90,10 @@ fun HomeScreen(vm: ReaderViewModel, onAbout: () -> Unit) {
                 Spacer(Modifier.height(24.dp))
                 Text(stringResource(R.string.home_resume), style = MaterialTheme.typography.titleSmall)
                 reopenable.forEach { RecentRow(it, onOpen = { vm.open(it) }, onForget = { vm.forget(it) }) }
+            }
+            Spacer(Modifier.height(24.dp))
+            FilledTonalButton(onClick = study::openWords, Modifier.fillMaxWidth()) {
+                Text(if (due > 0) pluralStringResource(R.plurals.home_words_due, due, due) else stringResource(R.string.words_title))
             }
             Spacer(Modifier.height(24.dp))
             Text(

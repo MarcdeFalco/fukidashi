@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -95,11 +96,21 @@ fun StudySheet(
     onDismiss: () -> Unit,
     /** Traduction DeepL de la bulle ; null dans les versions sans clé. */
     onTranslate: ((Lang) -> Unit)? = null,
+    /** Furigana affichés d'office ; sinon masqués, révélés mot par mot. */
+    furigana: Boolean = true,
+    onFurigana: (Boolean) -> Unit = {},
+    /** Lectures de kanji déjà sues, masquées même quand les furigana sont affichés. */
+    knownReadings: Set<Ruby> = emptySet(),
+    /** Entrées déjà dans « Mes mots ». */
+    learned: Set<Long> = emptySet(),
+    /** Ajoute une entrée à « Mes mots », avec la forme sous laquelle elle a été trouvée. */
+    onLearn: (DictEntry, String) -> Unit = { _, _ -> },
 ) {
     val lang = contentLang()
     val label: (String) -> String = { tagLabel(it, lang) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    var furigana by rememberSaveable { mutableStateOf(true) }
+    // Mots dont on a demandé la lecture dans cette bulle
+    var revealed by remember(selection.analysis) { mutableStateOf(emptySet<Int>()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val clipboard = LocalClipboardManager.current
 
@@ -115,15 +126,23 @@ fun StudySheet(
                 is BubbleText.Failed -> Text(stringResource(R.string.study_error, text.message), color = MaterialTheme.colorScheme.error)
                 is BubbleText.Done -> {
                     val analysis = selection.analysis
+                    val hidden = analysis?.words?.indices?.filter { i ->
+                        val kanji = Furigana.kanjiReadings(rubyOf(analysis, selection.readings, i))
+                        kanji.isNotEmpty() && i != selection.word && i !in revealed && (!furigana || knownReadings.containsAll(kanji))
+                    }.orEmpty().toSet()
                     if (analysis == null) {
                         Text(text.text, fontSize = 24.sp)
                         Loading(stringResource(R.string.study_analyzing))
                     } else {
                         val highlight = analysis.grammar.filter { it.point == selection.grammar }.map { it.first..it.last }
-                        Sentence(analysis, selection.readings, selection.word, highlight, furigana, onWord)
+                        // Lecture masquée : un premier toucher la montre, le suivant ouvre la fiche du mot
+                        Sentence(analysis, selection.readings, selection.word, highlight, hidden) { i ->
+                            revealed = revealed + i
+                            if (i !in hidden) onWord(i)
+                        }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(selected = furigana, onClick = { furigana = !furigana }, label = { Text(stringResource(R.string.study_furigana)) })
+                        FilterChip(selected = furigana, onClick = { onFurigana(!furigana) }, label = { Text(stringResource(R.string.study_furigana)) })
                         Spacer(Modifier.width(8.dp))
                         if (onTranslate != null && selection.translation == null) {
                             TextButton(onClick = { onTranslate(lang) }) { Text(stringResource(R.string.study_translate)) }
@@ -145,7 +164,7 @@ fun StudySheet(
                         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                             Spacer(Modifier.height(12.dp))
                             when (tab) {
-                                0 -> WordTab(analysis, selection.word, selection.wordInfo, selection.readings, lang, label)
+                                0 -> WordTab(analysis, hidden.isNotEmpty(), selection.word, selection.wordInfo, selection.readings, lang, label, learned, onLearn)
                                 else -> GrammarTab(analysis, selection.grammar, lang, onGrammar)
                             }
                             Spacer(Modifier.height(24.dp))
@@ -167,7 +186,11 @@ private fun Loading(label: String) {
     }
 }
 
-/** La phrase, mot par mot, avec furigana ; chaque mot se touche. */
+/** Lecture du mot [i], corrigée par JMdict au besoin. */
+private fun rubyOf(analysis: Analysis, readings: Map<Int, String>, i: Int): List<Ruby> =
+    analysis.words[i].let { w -> readings[i]?.let { Furigana.align(w.surface, it) } ?: w.furigana }
+
+/** La phrase, mot par mot, avec furigana (des points pour les lectures masquées, [hidden]) ; chaque mot se touche. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Sentence(
@@ -175,7 +198,7 @@ private fun Sentence(
     readings: Map<Int, String>,
     selected: Int?,
     highlight: List<IntRange>,
-    furigana: Boolean,
+    hidden: Set<Int>,
     onWord: (Int) -> Unit,
 ) {
     FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -193,8 +216,9 @@ private fun Sentence(
                     .then(if (word.isClickable) Modifier.clickable { onWord(i) } else Modifier)
                     .padding(horizontal = 2.dp),
             ) {
-                val parts = readings[i]?.let { Furigana.align(word.surface, it) } ?: word.furigana
-                RubyText(parts, kindColor(word.kind), furigana, 26.sp)
+                val parts = rubyOf(analysis, readings, i)
+                    .map { if (i in hidden && it.reading != null) it.copy(reading = "・".repeat(it.text.length)) else it }
+                RubyText(parts, kindColor(word.kind), 26.sp)
             }
         }
     }
@@ -202,20 +226,18 @@ private fun Sentence(
 
 /** Texte avec lecture au-dessus des kanji ; une ligne de lecture vide garde l'alignement. */
 @Composable
-private fun RubyText(parts: List<Ruby>, color: Color, showReading: Boolean, size: TextUnit) {
+internal fun RubyText(parts: List<Ruby>, color: Color, size: TextUnit) {
     Row(verticalAlignment = Alignment.Bottom) {
         parts.forEach { part ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (showReading) {
-                    Text(
-                        part.reading.orEmpty(),
-                        fontSize = size * 0.42f,
-                        lineHeight = size * 0.5f,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
+                Text(
+                    part.reading.orEmpty(),
+                    fontSize = size * 0.42f,
+                    lineHeight = size * 0.5f,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
                 Text(part.text, fontSize = size, lineHeight = size * 1.2f, color = color)
             }
         }
@@ -227,14 +249,17 @@ private fun RubyText(parts: List<Ruby>, color: Color, showReading: Boolean, size
 @Composable
 private fun WordTab(
     analysis: Analysis,
+    anyHidden: Boolean,
     index: Int?,
     info: WordInfo?,
     readings: Map<Int, String>,
     lang: Lang,
     tagLabel: (String) -> String,
+    learned: Set<Long>,
+    onLearn: (DictEntry, String) -> Unit,
 ) {
     if (index == null) {
-        Text(stringResource(R.string.study_word_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(if (anyHidden) R.string.study_hidden_hint else R.string.study_word_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
         Legend(lang)
         return
@@ -245,7 +270,7 @@ private fun WordTab(
     when {
         info == null -> Loading(stringResource(R.string.study_looking_up))
         info.results.isEmpty() -> Text(stringResource(R.string.study_no_entry), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        else -> Definitions(info, lang, tagLabel)
+        else -> Definitions(info, lang, tagLabel, learned, onLearn)
     }
     info?.kanji?.takeIf { it.isNotEmpty() }?.let { KanjiSection(it, lang) }
 }
@@ -262,7 +287,7 @@ private fun WordHeader(word: Word, info: WordInfo?, corrected: String?, lang: La
         word.furigana
     }
     Row(verticalAlignment = Alignment.Bottom) {
-        SelectionContainer { RubyText(parts, kindColor(word.kind), true, 34.sp) }
+        SelectionContainer { RubyText(parts, kindColor(word.kind), 34.sp) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.padding(bottom = 6.dp)) {
             Text(word.kind.label(lang), style = MaterialTheme.typography.labelLarge, color = kindColor(word.kind))
@@ -296,26 +321,43 @@ private fun Inflection(word: Word, lang: Lang) {
 }
 
 @Composable
-private fun Definitions(info: WordInfo, lang: Lang, tagLabel: (String) -> String) {
+private fun Definitions(
+    info: WordInfo,
+    lang: Lang,
+    tagLabel: (String) -> String,
+    learned: Set<Long>,
+    onLearn: (DictEntry, String) -> Unit,
+) {
     info.results.forEachIndexed { r, result ->
         if (r > 0) {
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.study_other_split, result.key), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
-        result.entries.take(if (r == 0) 3 else 1).forEach { EntryCard(it, lang, tagLabel) }
+        result.entries.take(if (r == 0) 3 else 1).forEach { entry ->
+            EntryCard(entry, lang, tagLabel) {
+                if (entry.id in learned) {
+                    Text(stringResource(R.string.study_learned), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    TextButton(onClick = { onLearn(entry, result.key) }) { Text(stringResource(R.string.study_learn)) }
+                }
+            }
+        }
     }
 }
 
+/** Une entrée du dictionnaire ; [action] : bouton au bout de la ligne de titre. */
 @Composable
-private fun EntryCard(entry: DictEntry, lang: Lang, tagLabel: (String) -> String) {
+internal fun EntryCard(entry: DictEntry, lang: Lang, tagLabel: (String) -> String, action: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val written = (entry.kanji.take(2) + entry.kana.take(2)).distinct().joinToString(" ・ ")
-            Text(written, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(written, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f, fill = false))
             if (entry.common) {
                 Spacer(Modifier.width(8.dp))
                 Badge(stringResource(R.string.study_common), MaterialTheme.colorScheme.tertiaryContainer)
             }
+            Spacer(Modifier.width(8.dp))
+            action()
         }
         // Définitions françaises (JMdict fre) seulement en français ; l'anglais toujours
         if (lang == Lang.FR && entry.sensesFr.isNotEmpty()) {
