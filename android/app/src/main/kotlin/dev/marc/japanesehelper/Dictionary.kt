@@ -2,7 +2,14 @@ package dev.marc.japanesehelper
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import dev.marc.japanesehelper.core.text.Analysis
+import dev.marc.japanesehelper.core.text.Kana
 import dev.marc.japanesehelper.core.text.Lang
+import dev.marc.japanesehelper.core.text.WordKind
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
 
@@ -47,22 +54,47 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
                WHERE f.text = ? GROUP BY e.id ORDER BY r, e.id LIMIT ?""",
             arrayOf(text, limit.toString()),
         ).use { c ->
-            buildList {
-                while (c.moveToNext()) {
-                    add(
-                        DictEntry(
-                            id = c.getLong(0),
-                            kanji = forms(c.getString(1)),
-                            kana = forms(c.getString(2)),
-                            commonKana = forms(c.getString(2), commonOnly = true),
-                            senses = senses(c.getString(3)),
-                            sensesFr = c.getString(4)?.let(::senses).orEmpty(),
-                            common = c.getInt(5) == 1,
-                        ),
-                    )
-                }
-            }
+            buildList { while (c.moveToNext()) add(entry(c)) }
         }
+
+    /** Entrée JMdict [id], ou null si elle a disparu du dictionnaire. */
+    fun entry(id: Long): DictEntry? =
+        db.rawQuery("SELECT id, kanji, kana, senses_en, senses_fr, common FROM entry WHERE id = ?", arrayOf(id.toString()))
+            .use { c -> if (c.moveToFirst()) entry(c) else null }
+
+    private fun entry(c: android.database.Cursor) = DictEntry(
+        id = c.getLong(0),
+        kanji = forms(c.getString(1)),
+        kana = forms(c.getString(2)),
+        commonKana = forms(c.getString(2), commonOnly = true),
+        senses = senses(c.getString(3)),
+        sensesFr = c.getString(4)?.let(::senses).orEmpty(),
+        common = c.getInt(5) == 1,
+    )
+
+    /**
+     * Lectures de Kuromoji (IPADIC) vérifiées par JMdict (indice du mot -> lecture corrigée) :
+     * Kuromoji se trompe parfois (夜中 lu やちゅう, 一人 lu いちにん). Mots de 2 kanji ou plus : on
+     * impose la lecture courante de l'entrée la plus courante. Un seul kanji (方 : ほう/かた,
+     * 何 : なに/なん) : on garde le choix de Kuromoji, qui dépend du contexte, sauf lecture
+     * inconnue de JMdict.
+     */
+    fun readings(analysis: Analysis): Map<Int, String> = buildMap {
+        analysis.words.forEachIndexed { i, w ->
+            val kanji = w.surface.count(Kana::isKanji)
+            if (kanji == 0 || w.kind in setOf(WordKind.VERB, WordKind.I_ADJECTIVE, WordKind.COPULA)) return@forEachIndexed
+            val entries = lookup(w.surface)
+            val top = entries.firstOrNull() ?: return@forEachIndexed
+            val usual = (top.commonKana.ifEmpty { top.kana }).map(Kana::toHiragana)
+            val allKnown = entries.flatMap { it.kana }.map(Kana::toHiragana)
+            val wrong = when {
+                w.reading == null -> true
+                kanji >= 2 && top.common -> w.reading !in usual
+                else -> w.reading !in allKnown
+            }
+            if (wrong) usual.firstOrNull()?.let { put(i, it) }
+        }
+    }
 
     fun kanji(literal: String): KanjiInfo? =
         db.rawQuery(
@@ -108,8 +140,16 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
     companion object {
         private const val ASSET = "models/dictionary.db"
 
+        private val mutex = Mutex()
+        private var instance: Dictionary? = null
+
+        /** Dictionnaire commun à toute l'appli, ouvert à la première demande. */
+        suspend fun shared(context: Context): Dictionary = mutex.withLock {
+            instance ?: withContext(Dispatchers.IO) { open(context) }.also { instance = it }
+        }
+
         /** Copie la base depuis l'APK (compressée) à la 1re utilisation ou après une mise à jour. */
-        fun open(context: Context): Dictionary {
+        private fun open(context: Context): Dictionary {
             val file = File(context.noBackupFilesDir, "dictionary.db")
             val stamp = File(context.noBackupFilesDir, "dictionary.version")
             val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()

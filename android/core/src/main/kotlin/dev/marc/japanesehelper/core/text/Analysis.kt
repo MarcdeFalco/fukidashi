@@ -140,6 +140,13 @@ data class Analysis(val text: String, val tokens: List<Token>, val words: List<W
     /** Mot contenant le morceau [tokenIndex]. */
     fun wordAt(tokenIndex: Int) = words.indexOfFirst { tokenIndex in it.firstToken..it.lastToken }
 
+    /** Place dans [text] du mot [index], trouvé dans le dictionnaire sous la forme [key] (ou du nom composé [key]). */
+    fun spanOf(index: Int, key: String): IntRange {
+        val start = words.take(index).sumOf { it.surface.length }
+        val length = if (text.startsWith(key, start)) maxOf(key.length, words[index].surface.length) else words[index].surface.length
+        return start until start + length
+    }
+
     /**
      * Formes à chercher dans le dictionnaire pour le mot [index], de la plus longue à la
      * plus courte : noms composés coupés par Kuromoji (中尊寺金色堂), forme du dictionnaire,
@@ -261,6 +268,13 @@ object Kana {
 }
 
 object Furigana {
+    /**
+     * Lectures des kanji d'un mot, sans ses kana : 寄せる et 寄せた donnent tous deux 寄(よ).
+     * Connaître celles d'un mot suffit donc pour toutes ses formes conjuguées, sans confondre
+     * 方(かた) et 方(ほう).
+     */
+    fun kanjiReadings(parts: List<Ruby>): List<Ruby> = parts.filter { it.reading != null }
+
     /** Fusionne les groupes de kanji voisins : leurs lectures ne se chevauchent plus à l'affichage. */
     fun merge(parts: List<Ruby>): List<Ruby> = parts.fold(mutableListOf()) { acc, r ->
         val prev = acc.lastOrNull()

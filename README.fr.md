@@ -10,6 +10,9 @@ Ouvrez une page (image, archive CBZ, capture partagée) ou photographiez un livr
 les bulles sont détectées, et toucher une bulle ouvre un écran d'étude avec les furigana,
 les mots cliquables (lecture, forme du dictionnaire, conjugaison décomposée, définitions,
 kanji) et les points de grammaire de la phrase, expliqués en français ou en anglais.
+« Apprendre » garde un mot avec sa phrase dans « Mes mots », où l'application le fait réviser
+à intervalles croissants. Les furigana peuvent rester masqués jusqu'à ce que vous touchiez le mot ;
+ceux des mots retenus ne s'affichent plus d'office.
 
 Tout tourne sur le téléphone : sur le NPU des puces Snapdragon (ONNX Runtime + Qualcomm QNN),
 sinon sur le processeur.

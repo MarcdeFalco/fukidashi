@@ -72,6 +72,7 @@ import dev.marc.japanesehelper.DeepL
 import dev.marc.japanesehelper.EInk
 import dev.marc.japanesehelper.PageSource
 import dev.marc.japanesehelper.ReaderViewModel
+import dev.marc.japanesehelper.StudyViewModel
 import dev.marc.japanesehelper.core.Box as TextBox
 import dev.marc.japanesehelper.core.Detection
 import dev.marc.japanesehelper.core.TextKind
@@ -83,7 +84,7 @@ private val FreeTextColor = Color(0xFFFFB74D)
 private val SelectedColor = Color(0xFFFFEB3B)
 
 @Composable
-fun ReaderScreen(vm: ReaderViewModel, source: PageSource) {
+fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource) {
     val pager = rememberPagerState { source.pageCount }
     val detections by vm.detections.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
@@ -153,6 +154,9 @@ fun ReaderScreen(vm: ReaderViewModel, source: PageSource) {
         }
 
         selection?.let { sel ->
+            val cards by study.cards.collectAsStateWithLifecycle()
+            val furigana by study.furigana.collectAsStateWithLifecycle()
+            val knownReadings by study.knownReadings.collectAsStateWithLifecycle()
             StudySheet(
                 selection = sel,
                 onWord = vm::selectWord,
@@ -160,6 +164,11 @@ fun ReaderScreen(vm: ReaderViewModel, source: PageSource) {
                 tagLabel = vm::tagLabel,
                 onDismiss = vm::clearSelection,
                 onTranslate = if (DeepL.available) vm::translate else null,
+                furigana = furigana,
+                onFurigana = study::setFurigana,
+                knownReadings = knownReadings,
+                learned = remember(cards) { cards.map { it.entryId }.toSet() },
+                onLearn = { entry, key -> study.learn(sel, entry, key) },
             )
         }
     }

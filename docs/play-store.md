@@ -86,6 +86,7 @@ Pages d'exemple des captures : « ブラックジャックによろしく », �
 - Données partagées : **aucune**
 - Chiffrement en transit : sans objet (pas de réseau)
 - Suppression des données : les photos restent dans l'espace privé de l'appli ;
+  les mots appris et leurs phrases aussi, hors sauvegarde en ligne d'Android ;
   désinstaller l'appli efface tout
 
 ## Politique de confidentialité
