@@ -144,4 +144,20 @@ class PanelsTest {
         )
         assertEquals(listOf(1, 0, 2), PanelDetector.readingOrder(listOf(0, 1, 2), boxes))
     }
+
+    @Test
+    fun postUnderABubbleIsNotAGutter() {
+        // Un poteau planté dans l'herbe, dont la bulle collée en haut de la case cache le départ
+        val text = Box(490f, 36f, 640f, 560f)
+        val p = page {
+            drawRect(40, 40, 720, 700)
+            drawLine(486, 40, 486, 740)
+            drawLine(497, 40, 497, 740)
+            fillRect(440, 715, 110, 25)
+            drawOval(100, 200, 300, 300)
+            bubble(Box(500f, 50f, 630f, 550f))
+            panel(40, 760, 720, 400)
+        }
+        assertEquals(listOf(4 to 3, 4 to 9), centers(PanelDetector.detect(p, listOf(text))))
+    }
 }

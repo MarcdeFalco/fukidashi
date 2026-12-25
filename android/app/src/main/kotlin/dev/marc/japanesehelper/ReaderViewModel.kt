@@ -60,7 +60,7 @@ data class Selection(
 )
 
 class ReaderViewModel(app: Application) : AndroidViewModel(app) {
-    private val engine = OcrEngine(app)
+    private val engine = OcrEngine.shared(app)
 
     /** Dictionnaire, ouvert en arrière-plan au démarrage (copie de ~60 Mo la 1re fois). */
     private val dictionary = viewModelScope.async(Dispatchers.IO) { Dictionary.shared(app) }

@@ -199,6 +199,8 @@ data class Breakdown(val blocks: List<Block>, val words: List<WordReading>) {
                 val rival = { e: DictEntry ->
                     when (word.kind) {
                         WordKind.VERB -> key !in KANA_VERBS && (e.frequency ?: UNRANKED) < (best.first.frequency ?: UNRANKED)
+                        // こわい : 強い (dur) s'écrit en kana, mais 怖い est bien plus courant
+                        WordKind.I_ADJECTIVE -> e.common && !best.first.common
                         WordKind.NOUN -> e.common && (!best.first.common || !mainReading(best.first, key) && mainReading(e, key))
                         else -> false
                     }
@@ -225,7 +227,7 @@ data class Breakdown(val blocks: List<Block>, val words: List<WordReading>) {
                 return when {
                     twin != null -> listOf(first) + others.take(1) + twin
                     !kanaWord -> listOf(first) + others.take(2)
-                    word.kind == WordKind.NOUN && others.isNotEmpty() -> others.take(3)
+                    word.kind in setOf(WordKind.NOUN, WordKind.I_ADJECTIVE) && others.isNotEmpty() -> others.take(3)
                     else -> others.take(2) + first
                 }
             }
