@@ -65,6 +65,7 @@
     <string name="sentence_in_english">En anglais : %s</string>
     <string name="sentence_ambiguous">Selon le contexte :</string>
     <string name="sentence_unknown">absent du dictionnaire</string>
+    <string name="cut_uncertain">Sans kanji, la limite des mots est incertaine ici. On peut aussi couper ainsi :</string>
     <string name="sentence_hint">Touchez un mot pour ouvrir sa fiche, une tournure pour lire son explication.</string>
     <string name="types_question">Quel type de phrase ?</string>
     <plurals name="types_find">

@@ -1,7 +1,5 @@
 package dev.marc.japanesehelper.core.text
 
-import com.atilika.kuromoji.ipadic.Tokenizer
-
 /** Un morceau de Kuromoji (IPADIC). [reading] en hiragana, null si inconnue. */
 data class Token(
     val surface: String,
@@ -132,7 +130,12 @@ data class Inflection(val surface: String, val baseForm: String, private val fr:
                     "よう" -> "ressemblance, apparence (〜ようだ)" to "resemblance, appearance (〜ようだ)"
                     else -> b to b
                 }
-                t.pos1 == "名詞" && t.pos2 == "接尾" -> "suffixe ${t.surface}" to "suffix ${t.surface}"
+                t.pos1 == "名詞" && t.pos2 == "接尾" -> when (t.surface) {
+                    "がわ", "側" -> "côté (あっちがわ : « l'autre côté »)" to "side (あっちがわ: \"the other side\")"
+                    "たち", "達" -> "pluriel (personnes)" to "plural (people)"
+                    "とり", "取り" -> "attraper, prendre (虫とり : « chasse aux insectes »)" to "catching, taking (虫とり: \"bug hunting\")"
+                    else -> "suffixe ${t.surface}" to "suffix ${t.surface}"
+                }
                 else -> return null
             }
             return Inflection(t.surface, b, fr, en)
@@ -141,7 +144,14 @@ data class Inflection(val surface: String, val baseForm: String, private val fr:
 }
 
 /** Résultat de l'analyse d'une bulle. */
-data class Analysis(val text: String, val tokens: List<Token>, val words: List<Word>, val grammar: List<GrammarMatch>) {
+data class Analysis(
+    val text: String,
+    val tokens: List<Token>,
+    val words: List<Word>,
+    val grammar: List<GrammarMatch>,
+    /** Autre découpage plausible d'une phrase en hiragana ; null si celui de [words] est sûr. */
+    val alternative: List<Word>? = null,
+) {
     /** Types des phrases de la bulle (question, ordre, condition…), avec leurs indices. */
     val sentences: List<SentenceMatch> by lazy { Sentences.detect(tokens, grammar) }
 
@@ -179,28 +189,30 @@ data class Analysis(val text: String, val tokens: List<Token>, val words: List<W
 
 object JapaneseAnalyzer {
     // Lourd à créer (~1 s, dictionnaire IPADIC) : une seule instance, créée à la demande
-    private val tokenizer by lazy { Tokenizer() }
+    private val segmenter by lazy { Segmenter() }
 
     /** À appeler en arrière-plan au démarrage pour éviter l'attente au premier mot. */
     fun warmUp() {
-        tokenizer.tokenize("準備")
+        segmenter.tokenize("準備")
     }
 
     /** [names] : noms de personnages retenus par le lecteur (voir Names). */
     fun analyze(text: String, names: Set<String> = emptySet()): Analysis {
-        val tokens = Names.tokenize(text, names, ::tokenize)
+        val tokens = Names.tokenize(text, names, segmenter::original, segmenter::tokenize)
         val words = group(tokens)
-        return Analysis(text, tokens, words, Grammar.detect(tokens))
+        return Analysis(text, tokens, words, Grammar.detect(tokens), alternative(text, words))
     }
 
-    private fun tokenize(text: String): List<Token> =
-        tokenizer.tokenize(text).map { k ->
-            Token(
-                k.surface, k.partOfSpeechLevel1, k.partOfSpeechLevel2, k.partOfSpeechLevel3,
-                k.conjugationType, k.conjugationForm, k.baseForm,
-                k.reading.takeIf { it != "*" }?.let(Kana::toHiragana),
-            )
-        }
+    /** Autre découpage presque aussi vraisemblable d'une phrase en hiragana ; null s'il n'y en a pas ou si un nom y est reconnu. */
+    private fun alternative(text: String, words: List<Word>): List<Word>? {
+        if (Kana.hasKanji(text) || words.any { it.name != null }) return null
+        val cuts = cuts(words)
+        return segmenter.alternatives(text)
+            .filter { tokens -> tokens.none { it.pos1 == "名詞" && it.baseForm == "*" } }
+            .map(::group).firstOrNull { cuts(it) != cuts }
+    }
+
+    private fun cuts(words: List<Word>) = words.runningFold(0) { at, w -> at + w.surface.length }
 
     /** Regroupe les morceaux en mots (règles sur les natures IPADIC). */
     internal fun group(tokens: List<Token>): List<Word> {

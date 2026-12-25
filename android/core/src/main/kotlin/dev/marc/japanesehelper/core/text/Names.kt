@@ -1,7 +1,7 @@
 package dev.marc.japanesehelper.core.text
 
 /**
- * Noms de personnages. Kuromoji ignore ceux d'un manga : よつば devient よ (particule) + つば
+ * Noms de personnages. Le dictionnaire ignore ceux d'un manga : よつば devient よ (particule) + つば
  * (« salive »). On les repère d'abord ([find]), puis on analyse la phrase avec un nom de famille connu à
  * leur place ([STAND_IN]) : les mots voisins sont alors compris comme autour d'un vrai nom.
  */
@@ -16,11 +16,13 @@ internal object Names {
     /** Formes qui peuvent suivre un nom, quand Kuromoji a mal coupé juste après lui. */
     private val AFTER = listOf("ちゃん", "さん", "くん", "は", "が", "も", "を", "に", "の", "と", "で", "へ", "って", "だ", "や")
 
-    /** Morceaux de [text] ; [known] : noms retenus par le lecteur. */
-    fun tokenize(text: String, known: Set<String>, tokenize: (String) -> List<Token>): List<Token> {
-        val plain = tokenize(text)
-        val spans = find(text, plain, known)
-        if (spans.isEmpty()) return plain
+    /** Morceaux de [text] ; [known] : noms retenus par le lecteur ; [original] : découpage avec le seul dictionnaire d'origine. */
+    fun tokenize(text: String, known: Set<String>, original: (String) -> List<Token>, tokenize: (String) -> List<Token>): List<Token> {
+        val best = tokenize(text)
+        // Les mots ajoutés au dictionnaire cachent les coupures absurdes qui trahissent un nom
+        val plain = original(text)
+        val spans = find(text, plain, Pieces(best), known)
+        if (spans.isEmpty()) return best
         val replaced = StringBuilder()
         val standIns = mutableMapOf<Int, IntRange>()
         var from = 0
@@ -72,6 +74,9 @@ internal object Names {
         fun cutAt(i: Int) = starts.binarySearch(i) >= 0
         fun indexAt(i: Int) = starts.binarySearch(i).let { if (it >= 0) it else -it - 2 }.coerceAtMost(tokens.lastIndex)
 
+        /** Un mot courant commence avec [span] et le couvre : か + ぞく n'est pas un nom, mais かぞく (famille). */
+        fun isWord(span: IntRange) = cutAt(span.first) && starts[indexAt(span.first) + 1] > span.last
+
         /** Morceaux couvrant exactement [from] (inclus) à [to] (exclu), null si une limite tombe dans un morceau. */
         fun within(from: Int, to: Int): List<Token>? {
             val a = starts.binarySearch(from)
@@ -80,7 +85,7 @@ internal object Names {
         }
     }
 
-    private fun find(text: String, plain: List<Token>, known: Set<String>): List<IntRange> {
+    private fun find(text: String, plain: List<Token>, best: Pieces, known: Set<String>): List<IntRange> {
         if (plain.isEmpty()) return emptyList()
         val pieces = Pieces(plain)
         val spans = mutableListOf<IntRange>()
@@ -88,25 +93,28 @@ internal object Names {
             if (spans.none { s.first <= it.last && it.first <= s.last }) spans += s
         }
         KIN.findAll(text).forEach { if (pieces.cutAt(it.range.first)) add(it.range) }
-        // Noms retenus, les plus longs d'abord ; jamais au milieu d'un mot (えな dans 見えない)
+        // Noms retenus, les plus longs d'abord ; un nom court, jamais au milieu d'un mot (えな dans 見えない)
         for (n in known.filter { it.isNotBlank() }.sortedByDescending { it.length }) {
             var i = text.indexOf(n)
             while (i >= 0) {
                 val end = i + n.length
-                if (pieces.cutAt(i) && (pieces.cutAt(end) || AFTER.any { text.startsWith(it, end) })) add(i until end)
+                if (n.length >= 3 || (pieces.cutAt(i) || best.cutAt(i)) && (pieces.cutAt(end) || best.cutAt(end) || AFTER.any { text.startsWith(it, end) })) add(i until end)
                 i = text.indexOf(n, i + 1)
             }
         }
         HONORIFIC.findAll(text).forEach { m -> beforeHonorific(text, pieces, m.range)?.let(::add) }
-        plain.indices.forEach { i -> atClauseStart(pieces, i)?.let(::add) }
+        plain.indices.forEach { i -> atClauseStart(pieces, i)?.takeUnless { best.isWord(it) }?.let(::add) }
         return spans.sortedBy { it.first }
     }
 
     private fun Token.isSymbol() = pos1 == "記号" || surface.none { it.isLetterOrDigit() }
     private fun Token.unknown() = pos1 == "名詞" && baseForm == "*"
 
+    /** あ, よ : un cri d'une syllabe, collé au mot suivant, est plutôt le début d'un nom (あ + さぎちゃん). */
+    private fun Token.isCry() = surface.length == 1 && (pos1 == "感動詞" || pos2 == "間投")
+
     /** Ce qui ne peut pas commencer une proposition : signe que Kuromoji a haché un nom. */
-    private fun Token.cannotStart() = pos1 in setOf("助詞", "助動詞", "フィラー") || pos2 in setOf("接尾", "非自立") || unknown()
+    private fun Token.cannotStart() = pos1 in setOf("助詞", "助動詞", "フィラー") || isCry() || pos2 in setOf("接尾", "非自立") || unknown()
 
     /** あさぎちゃん, ふうかさん : nom devant ちゃん, さん, くん, quand l'analyse n'a pas de sens. */
     private fun beforeHonorific(text: String, p: Pieces, honorific: IntRange): IntRange? {
@@ -127,7 +135,7 @@ internal object Names {
         // 今日はふうかさん : après un mot en kanji, la particule n'est pas dans le nom
         if (first > 0 && !p.tokens[first - 1].isSymbol()) while (first < h && p.tokens[first].pos1 in setOf("助詞", "助動詞")) first++
         // もう, ねえ, あの… avant le nom
-        while (first < h && p.tokens[first].let { it.pos1 in setOf("副詞", "感動詞", "接続詞", "連体詞") || it.pos1 == "フィラー" && it.surface.length > 1 }) first++
+        while (first < h && p.tokens[first].let { it.pos1 in setOf("副詞", "接続詞", "連体詞") || it.pos1 in setOf("感動詞", "フィラー") && it.surface.length > 1 }) first++
         s = p.starts[first]
         if (honorific.first - s !in 2..5) return null
         val broken = p.tokens[first].cannotStart() ||
@@ -140,7 +148,7 @@ internal object Names {
         val t = p.tokens[i]
         val rest = p.tokens.getOrNull(i + 1) ?: return null
         if (i > 0 && !p.tokens[i - 1].isSymbol()) return null
-        if (t.pos1 != "助詞" || t.pos2 != "終助詞" || t.surface.length != 1) return null
+        if (t.surface.length != 1 || t.pos2 != "終助詞" && t.pos2 != "間投") return null
         if (rest.pos1 != "名詞" || rest.pos2 !in setOf("一般", "固有名詞", "サ変接続") || rest.surface.length !in 2..3 || rest.surface.any { it !in 'ぁ'..'ゖ' && it != 'ー' }) return null
         return p.starts[i] until p.starts[i + 2]
     }

@@ -181,7 +181,7 @@ data class Breakdown(val blocks: List<Block>, val words: List<WordReading>) {
             val head = word.head
             // 三千円 : la définition de 三 seul n'aiderait pas
             val parts = if (word.kind == WordKind.NUMBER) emptyList() else listOf(head.baseForm.takeIf { it != "*" } ?: head.surface, head.surface)
-            for (key in (listOf(word.lemma, word.surface) + parts).distinct()) {
+            for (key in (listOf(word.lemma, word.surface) + parts + listOfNotNull(potentialBase(head))).distinct()) {
                 val kana = !Kana.hasKanji(key)
                 val entries = dict.lookup(key, if (kana) 20 else 6)
                 val order = order(analysis, index, readings[index] ?: word.reading, key)
@@ -195,25 +195,63 @@ data class Breakdown(val blocks: List<Block>, val words: List<WordReading>) {
                 )
                 val first = meaning(best.first, best.second)
                 // かく : 掻く s'écrit souvent en kana, mais 書く est bien plus courant
-                val rival = { e: DictEntry -> word.kind == WordKind.VERB && key !in KANA_VERBS && (e.frequency ?: UNRANKED) < (best.first.frequency ?: UNRANKED) }
+                // みち : 海驢 (otarie) s'écrit en kana, mais personne n'en parle ; 道 est courant
+                val rival = { e: DictEntry ->
+                    when (word.kind) {
+                        WordKind.VERB -> key !in KANA_VERBS && (e.frequency ?: UNRANKED) < (best.first.frequency ?: UNRANKED)
+                        WordKind.NOUN -> e.common && (!best.first.common || !mainReading(best.first, key) && mainReading(e, key))
+                        else -> false
+                    }
+                }
                 val kanaWord = usuallyKana(best.first)
                 val need = entries.firstOrNull { "要る" in it.kanji }?.takeIf { head.surface == "いる" && word.tokens.size == 1 }
                 if (need != null) return listOf(first, meaning(need, need.senses.first()))
-                if (!kana || kanaWord && entries.none(rival)) return listOf(first)
+                if (!kana) return listOf(first)
+                // かって : 買う, mais peut-être 勝つ
+                val twin = VERB_TWINS[head.surface]?.takeIf { word.kind == WordKind.VERB && it != key }?.let { base ->
+                    dict.lookup(base, 20).firstOrNull { it.common && !usuallyKana(it) && it.senses.any { s -> s.pos.any { p -> p.startsWith("v5") } } }
+                }?.let { meaning(it, it.senses.first()) }
+                // なにいってるの : 言う plutôt que 行く
+                if (twin != null && head.surface == "いっ") {
+                    val said = analysis.words.getOrNull(index - 1)?.surface in SAID
+                    return if (said) listOf(twin, first) else listOf(first, twin)
+                }
+                if (twin == null && kanaWord && entries.none(rival)) return listOf(first)
                 // Écrit en kana alors qu'il s'écrit d'habitude en kanji : tous les homophones courants de même nature
-                val others = entries.filter { it.id != best.first.id && it.common && !usuallyKana(it) && (!kanaWord || rival(it)) }.mapNotNull { e ->
+                val others = entries.filter { it.id != best.first.id && it.common && !usuallyKana(it) && (!kanaWord || rival(it)) && (word.kind != WordKind.NOUN || mainReading(it, key)) }.mapNotNull { e ->
                     e.senses.map { e to it }.minWithOrNull(order)
                         ?.takeIf { (_, s) -> s.pos.any { fits(it, word.kind) } && conjugates(s, head) }?.let { meaning(e, it.second) }
                 }
-                return if (kanaWord) others.take(2) + first else listOf(first) + others.take(2)
+                return when {
+                    twin != null -> listOf(first) + others.take(1) + twin
+                    !kanaWord -> listOf(first) + others.take(2)
+                    word.kind == WordKind.NOUN && others.isNotEmpty() -> others.take(3)
+                    else -> others.take(2) + first
+                }
             }
             return emptyList()
+        }
+
+        /** のれる (pouvoir monter) n'est pas dans JMdict : on cherche のる. */
+        private fun potentialBase(head: Token): String? {
+            val base = head.baseForm
+            if (!head.conjType.startsWith("一段") || base.length < 3 || !base.endsWith("る")) return null
+            val row = "えけげせてねべめれ".indexOf(base[base.length - 2])
+            return if (row < 0) null else base.dropLast(2) + "うくぐすつぬぶむる"[row]
         }
 
         /** Verbes-outils : écrits en kana, ils n'ont pas d'homophone à craindre (くれる n'est pas 暮れる). */
         private val KANA_VERBS = setOf("くれる", "いる", "ある", "する", "なる", "やる", "できる", "もらう", "いただく", "くださる")
 
+        /** Autre verbe possible derrière une même forme en っ ou ん. */
+        private val VERB_TWINS = mapOf("かっ" to "かつ", "よん" to "よぶ", "たっ" to "たつ", "うっ" to "うつ", "おっ" to "おる", "いっ" to "いう", "あっ" to "あう")
+
+        private val SAID = setOf("なに", "何", "なんて", "なんと", "って", "と", "を", "そう", "こう")
+
         private const val UNRANKED = 9999
+
+        /** はし est la lecture normale de 橋, et une lecture secondaire de 嘴 (くちばし). */
+        private fun mainReading(e: DictEntry, key: String) = e.kana.firstOrNull() == key
 
         private fun usuallyKana(e: DictEntry) = e.kanji.isEmpty() || e.senses.any { "uk" in it.misc }
 
@@ -232,6 +270,8 @@ data class Breakdown(val blocks: List<Block>, val words: List<WordReading>) {
                 // さっぱり, あまり, 全然 : le sens change si la phrase est négative
                 { (_, s) -> if (negativeOnly(s) == negated) 0 else if (negated) 1 else 2 },
                 { (_, s) -> if (s.misc.any { it in setOf("arch", "obs", "rare") }) 1 else 0 },
+                // うみ : 海 plutôt que 生み, nom tiré d'un verbe
+                { (e, _) -> if (word.kind == WordKind.NOUN && !Kana.hasKanji(key) && e.kanji.firstOrNull()?.last()?.let { it in 'ぁ'..'ゖ' } == true) 1 else 0 },
             )
         }
 

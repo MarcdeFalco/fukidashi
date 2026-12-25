@@ -38,3 +38,12 @@ tasks.test {
         showStandardStreams = true
     }
 }
+
+// Mots courants en hiragana pour le découpage (voir KanaIndex.kt) : gradlew :core:kanaIndex -Pwords=<tsv>
+tasks.register<JavaExec>("kanaIndex") {
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "dev.marc.japanesehelper.core.KanaIndexKt"
+    maxHeapSize = "2g"
+    val words = providers.gradleProperty("words").orNull ?: "kana_words.tsv"
+    args(rootProject.file(words).absolutePath, file("src/main/resources/dev/marc/japanesehelper/core/text/kana.bin").absolutePath)
+}

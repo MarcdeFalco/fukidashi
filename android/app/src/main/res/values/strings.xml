@@ -66,6 +66,7 @@
     <string name="sentence_in_english">In English: %s</string>
     <string name="sentence_ambiguous">Depending on context:</string>
     <string name="sentence_unknown">not in the dictionary</string>
+    <string name="cut_uncertain">Without kanji, where the words end is uncertain here. It could also be cut like this:</string>
     <string name="sentence_hint">Tap a word to open its card, or an expression to read its explanation.</string>
     <string name="types_question">What kind of sentence?</string>
     <plurals name="types_find">

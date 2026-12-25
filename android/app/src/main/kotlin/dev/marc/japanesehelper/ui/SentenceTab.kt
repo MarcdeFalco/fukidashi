@@ -35,6 +35,7 @@ import dev.marc.japanesehelper.core.text.Breakdown
 import dev.marc.japanesehelper.core.text.EntrySense
 import dev.marc.japanesehelper.core.text.Lang
 import dev.marc.japanesehelper.core.text.SentenceMatch
+import dev.marc.japanesehelper.core.text.Word
 import dev.marc.japanesehelper.core.text.WordKind
 import dev.marc.japanesehelper.core.text.WordReading
 import dev.marc.japanesehelper.core.text.text
@@ -56,6 +57,7 @@ internal fun SentenceTab(
     onWord: (Int) -> Unit,
 ) {
     if (analysis.sentences.isNotEmpty()) SentenceTypes(analysis, typesShown, lang, onTypes)
+    analysis.alternative?.let { UncertainCut(it) }
     if (breakdown == null) {
         Loading(stringResource(R.string.study_looking_up))
         return
@@ -68,6 +70,21 @@ internal fun SentenceTab(
         } else {
             Column(Modifier.padding(vertical = 4.dp)) { block.words.forEach { line(it) } }
             HorizontalDivider()
+        }
+    }
+}
+
+/** Phrase en hiragana que l'on peut couper autrement : l'autre découpage, au lecteur de trancher. */
+@Composable
+private fun UncertainCut(other: List<Word>) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+    ) {
+        Column(Modifier.padding(12.dp)) {
+            Text(stringResource(R.string.cut_uncertain), style = MaterialTheme.typography.bodyMedium)
+            Text(other.joinToString(" ") { it.surface }, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
