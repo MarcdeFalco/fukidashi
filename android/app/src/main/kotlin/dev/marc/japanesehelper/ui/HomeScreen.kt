@@ -23,6 +23,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -32,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import dev.marc.japanesehelper.DeepL
 import dev.marc.japanesehelper.R
 import dev.marc.japanesehelper.ReaderViewModel
 import dev.marc.japanesehelper.RecentArchive
@@ -101,6 +105,11 @@ fun HomeScreen(vm: ReaderViewModel, study: StudyViewModel, onAbout: () -> Unit) 
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (DeepL.ENABLED) {
+                var editKey by remember { mutableStateOf(false) }
+                TextButton(onClick = { editKey = true }) { Text(stringResource(R.string.deepl_key)) }
+                if (editKey) DeepLKeyDialog(vm.deepL, onDismiss = { editKey = false })
+            }
             TextButton(onClick = onAbout) { Text(stringResource(R.string.home_about)) }
         }
     }

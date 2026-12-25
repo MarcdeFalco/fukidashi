@@ -57,12 +57,13 @@ data class Selection(
     val readings: Map<Int, String> = emptyMap(),
     /** Phrase découpée en mots et tournures, avec leur sens ; null tant que le dictionnaire est consulté. */
     val breakdown: Breakdown? = null,
-    /** Traduction DeepL, demandée à la main (versions avec clé seulement). */
+    /** Traduction DeepL, demandée à la main (versions debug et essai seulement). */
     val translation: BubbleText? = null,
 )
 
 class ReaderViewModel(app: Application) : AndroidViewModel(app) {
     private val engine = OcrEngine(app)
+    val deepL = DeepL(app)
 
     /** Dictionnaire, ouvert en arrière-plan au démarrage (copie de ~60 Mo la 1re fois). */
     private val dictionary = viewModelScope.async(Dispatchers.IO) { Dictionary.shared(app) }
@@ -337,10 +338,20 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         if (sel.translation is BubbleText.Reading || sel.translation is BubbleText.Done) return
         _selection.value = sel.copy(translation = BubbleText.Reading)
         viewModelScope.launch {
-            val result = runCatching { DeepL.translate(text, lang) }
-                .fold({ BubbleText.Done(it) }, { BubbleText.Failed(it.message ?: it.toString()) })
+            val result = runCatching { deepL.translate(text, lang) }
+                .fold({ BubbleText.Done(it) }, { BubbleText.Failed(explainTranslation(it)) })
             _selection.update { if (it?.detection == sel.detection) it.copy(translation = result) else it }
         }
+    }
+
+    private fun explainTranslation(t: Throwable): String {
+        val reason = when {
+            t is DeepLException && t.code == 403 -> R.string.deepl_error_key
+            t is DeepLException && t.code == 456 -> R.string.deepl_error_quota
+            t is java.io.IOException -> R.string.deepl_error_network
+            else -> return t.message ?: t.toString()
+        }
+        return getApplication<Application>().getString(reason)
     }
 
     /** Point de grammaire touché : mis en évidence dans la phrase (re-toucher l'enlève). */

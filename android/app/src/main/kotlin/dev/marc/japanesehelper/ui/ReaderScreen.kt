@@ -80,6 +80,7 @@ import dev.marc.japanesehelper.R
 import dev.marc.japanesehelper.CapturedPages
 import dev.marc.japanesehelper.DeepL
 import dev.marc.japanesehelper.EInk
+import dev.marc.japanesehelper.core.text.Lang
 import dev.marc.japanesehelper.PageSource
 import dev.marc.japanesehelper.ReaderViewModel
 import dev.marc.japanesehelper.StudyViewModel
@@ -186,6 +187,9 @@ fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource)
         }
 
         selection?.let { sel ->
+            // Traduction demandée sans clé DeepL utilisable : saisie de la clé, puis traduction
+            var keyFor by remember { mutableStateOf<Lang?>(null) }
+            keyFor?.let { lang -> DeepLKeyDialog(vm.deepL, onSaved = { vm.translate(lang) }, onDismiss = { keyFor = null }) }
             val cards by study.cards.collectAsStateWithLifecycle()
             val furigana by study.furigana.collectAsStateWithLifecycle()
             val names by vm.characterNames.collectAsStateWithLifecycle()
@@ -196,7 +200,7 @@ fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource)
                 onGrammar = vm::selectGrammar,
                 tagLabel = vm::tagLabel,
                 onDismiss = vm::clearSelection,
-                onTranslate = if (DeepL.available) vm::translate else null,
+                onTranslate = if (!DeepL.ENABLED) null else { lang -> if (vm.deepL.needsKey) keyFor = lang else vm.translate(lang) },
                 furigana = furigana,
                 onFurigana = study::setFurigana,
                 knownReadings = knownReadings,

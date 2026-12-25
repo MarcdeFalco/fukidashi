@@ -99,7 +99,7 @@ fun StudySheet(
     onGrammar: (GrammarPoint) -> Unit,
     tagLabel: (String, Lang) -> String,
     onDismiss: () -> Unit,
-    /** Traduction DeepL de la bulle ; null dans les versions sans clé. */
+    /** Traduction DeepL de la bulle ; null dans l'appli publiée. */
     onTranslate: ((Lang) -> Unit)? = null,
     /** Furigana affichés d'office ; sinon masqués, révélés mot par mot. */
     furigana: Boolean = true,
@@ -160,7 +160,7 @@ fun StudySheet(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                         FilterChip(selected = furigana, onClick = { onFurigana(!furigana) }, label = { Text(stringResource(R.string.study_furigana)) })
                         Spacer(Modifier.width(8.dp))
-                        if (onTranslate != null && selection.translation == null) {
+                        if (onTranslate != null && (selection.translation == null || selection.translation is BubbleText.Failed)) {
                             TextButton(onClick = { onTranslate(lang) }) { Text(stringResource(R.string.study_translate)) }
                         }
                         TextButton(onClick = { clipboard.setText(AnnotatedString(text.text)) }) { Text(stringResource(R.string.study_copy)) }

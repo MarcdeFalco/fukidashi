@@ -40,11 +40,11 @@ et l'adresse dans `scripts/fetch-models.sh`.
   paquet Kotlin reste `dev.marc.japanesehelper`.
 - Tout texte affiché existe en anglais (`values/`) et en français (`values-fr/`) ; un point de
   grammaire a son texte français dans `Grammar.kt` et anglais dans `GrammarEn.kt`.
-- L'appli publiée n'envoie rien sur Internet (promesse de `docs/privacy.html`). DeepL n'est actif
-  que dans les versions de développement, si `deepl.key` est dans `android/local.properties`. Ne
-  jamais passer la clé au type `release` : elle partirait dans l'AAB.
+- L'appli publiée n'envoie rien sur Internet (promesse de `docs/privacy.html`). DeepL n'est proposé
+  que dans les versions debug et essai ; la clé se saisit dans l'appli (ou, en debug, vient de `deepl.key`
+  dans `android/local.properties`). Ne jamais compiler la clé en `release` ou `essai` : elle partirait dans le fichier.
 - ONNX Runtime (1.29, Android) envoie par défaut une télémétrie à Microsoft. `AndroidManifest.xml` retire son
-  composant et la permission INTERNET ; `checkReleaseOffline` fait échouer la compilation s'ils reviennent.
+  composant et la permission INTERNET (rendue à debug et essai pour DeepL) ; `check<Version>Offline` le contrôle.
 - `versionCode` augmente à chaque envoi sur la Play Console.
 
 ## Choix techniques à ne pas défaire sans mesurer
