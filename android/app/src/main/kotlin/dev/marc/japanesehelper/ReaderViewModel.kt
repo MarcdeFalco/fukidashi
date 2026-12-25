@@ -8,6 +8,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.marc.japanesehelper.core.Detection
 import dev.marc.japanesehelper.core.text.Analysis
+import dev.marc.japanesehelper.core.text.Breakdown
+import dev.marc.japanesehelper.core.text.DictEntry
 import dev.marc.japanesehelper.core.text.GrammarPoint
 import dev.marc.japanesehelper.core.text.JapaneseAnalyzer
 import dev.marc.japanesehelper.core.text.Kana
@@ -53,6 +55,8 @@ data class Selection(
     val grammar: GrammarPoint? = null,
     /** Lectures corrigées par JMdict (indice du mot -> lecture), Kuromoji se trompant parfois. */
     val readings: Map<Int, String> = emptyMap(),
+    /** Phrase découpée en mots et tournures, avec leur sens ; null tant que le dictionnaire est consulté. */
+    val breakdown: Breakdown? = null,
     /** Traduction DeepL, demandée à la main (versions debug et essai seulement). */
     val translation: BubbleText? = null,
 )
@@ -63,6 +67,9 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Dictionnaire, ouvert en arrière-plan au démarrage (copie de ~60 Mo la 1re fois). */
     private val dictionary = viewModelScope.async(Dispatchers.IO) { Dictionary.shared(app) }
+
+    private val names = CharacterNames.shared(app)
+    val characterNames: StateFlow<Set<String>> = names.all
 
     private val _source = MutableStateFlow<PageSource?>(null)
     val source: StateFlow<PageSource?> = _source.asStateFlow()
@@ -265,13 +272,30 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
             val text = runCatching { engine.recognize(bitmap, detection) }
                 .fold({ BubbleText.Done(it) }, { BubbleText.Failed(it.message ?: it.toString()) })
             _selection.update { if (it?.detection == detection) it.copy(text = text) else it }
-            if (text is BubbleText.Done) {
-                val analysis = withContext(Dispatchers.Default) { JapaneseAnalyzer.analyze(text.text) }
-                _selection.update { if (it?.detection == detection) it.copy(analysis = analysis) else it }
-                val readings = runCatching { withContext(Dispatchers.IO) { dictionary.await().readings(analysis) } }.getOrDefault(emptyMap())
-                _selection.update { if (it?.analysis == analysis) it.copy(readings = readings) else it }
-            }
+            if (text is BubbleText.Done) analyze(detection, text.text)
         }
+    }
+
+    /** Découpe le texte lu, puis complète avec le dictionnaire. */
+    private suspend fun analyze(detection: Detection, text: String) {
+        val analysis = withContext(Dispatchers.Default) { JapaneseAnalyzer.analyze(text, names.all.value) }
+        _selection.update { if (it?.detection == detection) it.copy(analysis = analysis) else it }
+        val readings = runCatching { withContext(Dispatchers.IO) { dictionary.await().readings(analysis) } }.getOrDefault(emptyMap())
+        _selection.update { if (it?.analysis == analysis) it.copy(readings = readings) else it }
+        runCatching { withContext(Dispatchers.IO) { Breakdown.of(analysis, dictionary.await(), readings) } }
+            .onSuccess { b -> _selection.update { if (it?.analysis == analysis) it.copy(breakdown = b) else it } }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else report(R.string.error_lookup, it) }
+    }
+
+    /** Retient [name] comme nom de personnage, ou l'oublie, et redécoupe la bulle ouverte. */
+    fun setName(name: String, known: Boolean) {
+        runCatching { if (known) names.add(name) else names.remove(name) }.onFailure { return report(R.string.error_names, it) }
+        val sel = _selection.value ?: return
+        val text = (sel.text as? BubbleText.Done)?.text ?: return
+        ocrJob?.cancel()
+        // Les mots changent de place : rien ne reste sélectionné
+        _selection.value = sel.copy(analysis = null, word = null, wordInfo = null, grammar = null, readings = emptyMap(), breakdown = null)
+        ocrJob = viewModelScope.launch { analyze(sel.detection, text) }
     }
 
     /** Mot touché dans la phrase : recherche dans le dictionnaire. Re-toucher le désélectionne. */
