@@ -298,7 +298,7 @@ data class Breakdown(val blocks: List<Block>, val words: List<WordReading>) {
             WordKind.VERB -> pos.startsWith("v") || pos == "aux-v"
             WordKind.I_ADJECTIVE -> pos.startsWith("adj-i") || pos == "aux-adj"
             WordKind.NA_ADJECTIVE -> pos == "adj-na"
-            WordKind.NOUN, WordKind.PROPER_NOUN -> pos.startsWith("n") && pos != "num"
+            WordKind.NOUN, WordKind.PROPER_NOUN -> pos.startsWith("n") && pos != "num" || pos == "adj-no"
             WordKind.PRONOUN -> pos == "pn"
             WordKind.NUMBER -> pos == "num" || pos == "ctr"
             WordKind.ADVERB -> pos.startsWith("adv")

@@ -86,6 +86,7 @@ Third-party components and data:
 - [manga-ocr](https://github.com/kha-white/manga-ocr) (Maciej Budyś) — Apache 2.0
 - [JMdict / KANJIDIC2](https://www.edrdg.org/edrdg/licence.html) (EDRDG), via
   [jmdict-simplified](https://github.com/scriptin/jmdict-simplified) — CC BY-SA 4.0
+- [wordfreq](https://github.com/rspeer/wordfreq) (Robyn Speer), for the order of homophones — CC BY-SA 4.0
 - [Kuromoji](https://github.com/atilika/kuromoji) + IPADIC — Apache 2.0 / IPADIC license
 - [ONNX Runtime](https://onnxruntime.ai) — MIT; Qualcomm AI Engine Direct (QNN) — Qualcomm license
 - Jetpack Compose, CameraX — Apache 2.0

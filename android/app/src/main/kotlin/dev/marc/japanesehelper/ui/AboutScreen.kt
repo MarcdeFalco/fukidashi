@@ -25,6 +25,7 @@ private data class Credit(val name: String, val what: Int, val license: String, 
 private val CREDITS = listOf(
     Credit("JMdict / KANJIDIC2", R.string.credit_jmdict, "CC BY-SA 4.0", "https://www.edrdg.org/edrdg/licence.html"),
     Credit("jmdict-simplified", R.string.credit_jmdict_simplified, "CC BY-SA 4.0", "https://github.com/scriptin/jmdict-simplified"),
+    Credit("wordfreq (Robyn Speer)", R.string.credit_wordfreq, "CC BY-SA 4.0", "https://github.com/rspeer/wordfreq"),
     Credit("manga-ocr (Maciej Budyś)", R.string.credit_manga_ocr, "Apache 2.0", "https://github.com/kha-white/manga-ocr"),
     Credit("YOLOv8 (Ultralytics)", R.string.credit_detector, "AGPL-3.0", "https://github.com/ultralytics/ultralytics"),
     Credit("Kuromoji + IPADIC", R.string.credit_kuromoji, "Apache 2.0 / IPADIC", "https://github.com/atilika/kuromoji"),
