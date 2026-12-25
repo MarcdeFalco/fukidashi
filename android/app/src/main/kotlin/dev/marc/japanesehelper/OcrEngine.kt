@@ -31,10 +31,14 @@ class OcrEngine(private val context: Context, private val forceCpu: Boolean = fa
     internal var ocr: MangaOcr? = null
         private set
 
+    /** Étape longue en cours, pour un écran rouvert pendant le chargement. */
+    @Volatile private var step: Int? = null
+
     /** Charge les modèles ; [onStatus] reçoit les étapes longues (1re compilation NPU). */
     suspend fun load(onStatus: (Int) -> Unit = {}) = withContext(Dispatchers.IO) {
+        step?.let(onStatus)
         mutex.withLock {
-            if (detector != null) return@withLock
+            if (ocr != null) return@withLock
             val env = OrtEnvironment.getEnvironment()
             val ms = measureTimeMillis {
                 val (detFile, detOptions) = npuOrCpu("bubble_detector.onnx", onStatus)
@@ -45,6 +49,7 @@ class OcrEngine(private val context: Context, private val forceCpu: Boolean = fa
                     encOptions, Accelerators.options(context, Backend.CPU, CPU_THREADS),
                 )
             }
+            step = null
             Log.i(TAG, "Modèles chargés en $ms ms")
         }
     }
@@ -59,6 +64,7 @@ class OcrEngine(private val context: Context, private val forceCpu: Boolean = fa
         return try {
             if (forceCpu) error("CPU forcé")
             val model = Accelerators.npuModel(context, key, CPU_THREADS) {
+                step = R.string.status_npu_compile
                 onStatus(R.string.status_npu_compile)
                 copyAsset(asset)
             }
@@ -146,6 +152,16 @@ class OcrEngine(private val context: Context, private val forceCpu: Boolean = fa
 
     companion object {
         private const val TAG = "OcrEngine"
+
+        private var instance: OcrEngine? = null
+
+        /**
+         * Moteur commun à toute l'appli. Un par écran, et l'appli quittée puis rouverte pendant la compilation
+         * pour le NPU chargeait les modèles en double : la seconde compilation échouait et passait sur le CPU.
+         */
+        @Synchronized
+        fun shared(context: Context): OcrEngine =
+            instance ?: OcrEngine(context.applicationContext).also { instance = it }
 
         /** Les 6 cœurs « performance » du Snapdragon 8 Elite (mesuré : mieux que 4 ou 8). */
         private const val CPU_THREADS = 6

@@ -308,6 +308,7 @@ object PanelDetector {
         var blocked = 0
         var thin = 0
         var atStart = false
+        var atEnd = false
         val margin = max(length * 0.04f, ink.size * 0.02f)
         var first = -1
         var last = -1
@@ -316,10 +317,16 @@ object PanelDetector {
             if (p < 0) continue
             if (ink.core[p]) through++
             if (!ink.ink[p]) continue
-            if (ink.text[p]) { hidden++; continue }
+            if (ink.text[p]) {
+                hidden++
+                // Une bulle collée au bord de la case n'en efface pas le cadre
+                if (u - from < margin && !atStart) atStart = frame(ink, u, c + slope * (u - mid), horizontal)
+                if (to - u < margin && !atEnd) atEnd = frame(ink, u, c + slope * (u - mid), horizontal)
+                continue
+            }
             // Les deux bords d'une patte ou d'une manche ne font qu'un obstacle
             if (first < 0 || u - last > length * 0.05f) {
-                if (first >= 0) { blocked += last - first + 1; if (last - first < THIN) thin++ } else atStart = u - from < margin
+                if (first >= 0) { blocked += last - first + 1; if (last - first < THIN) thin++ } else if (u - from < margin) atStart = true
                 first = u
             }
             last = u
@@ -327,11 +334,20 @@ object PanelDetector {
         }
         if (first >= 0 && last - first < THIN) thin++
         // Un obstacle à chaque bout : le cadre, même si un dessin l'épaissit
-        if (atStart && to - last < margin) return BLOCKED
+        if (first >= 0 && to - last < margin) atEnd = true
+        if (atStart && atEnd) return BLOCKED
         // Beaucoup de traits sous les bulles : on suit un dessin, pas une gouttière
         if (thin > 0 || through > length * 0.5f || hidden > length * 0.15f) return BLOCKED
         return if (first < 0 && through == 0) CLEAN else BROKEN
     }
+
+    /** Un trait passe-t-il en [u], en travers de la droite, et se prolonge-t-il de part et d'autre ? */
+    private fun frame(ink: Ink, u: Int, v: Float, horizontal: Boolean): Boolean =
+        (-FRAME_REACH..FRAME_REACH).all { d ->
+            (-1..1).any { k -> index(ink, u + k, v + d, horizontal).let { it >= 0 && ink.ink[it] } }
+        }
+
+    private const val FRAME_REACH = 12
 
     /** Un filet de cadre, même traversé de biais, est plus fin que cela. */
     private const val THIN = 6

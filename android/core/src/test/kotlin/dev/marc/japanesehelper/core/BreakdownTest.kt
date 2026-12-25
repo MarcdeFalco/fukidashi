@@ -14,8 +14,8 @@ import kotlin.test.assertTrue
 /** Découpage de la phrase, avec quelques entrées de JMdict recopiées. */
 class BreakdownTest {
     private val dict = object : WordDictionary {
-        private fun entry(id: Long, kanji: String?, kana: String, vararg senses: Sense) =
-            DictEntry(id, listOfNotNull(kanji), listOf(kana), listOf(kana), senses.toList(), emptyList(), common = true)
+        private fun entry(id: Long, kanji: String?, kana: String, vararg senses: Sense, common: Boolean = true) =
+            DictEntry(id, listOfNotNull(kanji), listOf(kana), listOf(kana), senses.toList(), emptyList(), common)
 
         private fun sense(gloss: String, pos: String, misc: String = "", info: String = "") =
             Sense(listOf(gloss), pos.split(" "), misc.split(" ").filter { it != "" }, listOf(info).filter { it != "" })
@@ -31,6 +31,8 @@ class BreakdownTest {
             entry(8, "居る", "いる", sense("to be", "v1 vi", "uk")),
             entry(9, "離す", "はなす", sense("to separate", "v5s vt")),
             entry(10, "話す", "はなす", sense("to talk", "v5s vt")),
+            entry(13, "強い", "こわい", sense("tough", "adj-i", "uk"), common = false),
+            entry(14, "怖い", "こわい", sense("scary", "adj-i")),
             entry(12, null, "とする", sense("to try to", "exp vs-i")),
             entry(11, null, "さっぱり", sense("refreshed", "adv"), sense("not at all (with neg. verb)", "adv")),
         )
@@ -79,6 +81,8 @@ class BreakdownTest {
         assertEquals(listOf("refreshed"), glosses("気分がさっぱりとした", "さっぱり"))
         // En kana, impossible de trancher : les deux verbes
         assertEquals(listOf("to separate", "to talk"), glosses("はなさないで！", "はなさないで"))
+        // 強い (dur) s'écrit d'habitude en kana, mais il est rare
+        assertEquals(listOf("scary"), glosses("こわくない", "こわくない"))
     }
 
     @Test
