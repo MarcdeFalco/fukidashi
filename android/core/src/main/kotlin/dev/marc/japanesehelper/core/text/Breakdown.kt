@@ -223,6 +223,11 @@ data class Breakdown(val blocks: List<Block>, val words: List<WordReading>) {
                 val others = entries.filter { it.id != best.first.id && it.common && !usuallyKana(it) && (!kanaWord || rival(it)) && (word.kind != WordKind.NOUN || mainReading(it, key)) }.mapNotNull { e ->
                     e.senses.map { e to it }.minWithOrNull(order)
                         ?.takeIf { (_, s) -> s.pos.any { fits(it, word.kind) } && conjugates(s, head) }?.let { meaning(e, it.second) }
+                }.let { found ->
+                    // Verbes : la fréquence du dictionnaire ne dit rien des formes conjuguées, on les garde
+                    if (word.kind == WordKind.VERB) return@let found
+                    val top = (found.map { it.entry } + best.first).mapNotNull { it.frequency }.minOrNull()
+                    found.filterNot { WordFrequency.negligible(it.entry.frequency, top) }
                 }
                 return when {
                     twin != null -> listOf(first) + others.take(1) + twin

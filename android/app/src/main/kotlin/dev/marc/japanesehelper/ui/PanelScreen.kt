@@ -435,13 +435,18 @@ private fun GlossedSentence(
                 ) {
                     RubyText(rubyOf(analysis, bubble.readings, i, i in hidden), kindColor(word.kind), 24.sp)
                     val small = word.kind == WordKind.PARTICLE || word.kind == WordKind.COPULA
-                    Text(
-                        // Des points à la place du sens caché : il y a quelque chose à toucher
-                        bubble.breakdown?.let { shortMeaning(it, i, lang) }.orEmpty().let { if (it.isEmpty() || shown(i)) it else "···" },
-                        fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.widthIn(max = if (small) 76.dp else maxOf(108, word.surface.length * 24).dp),
-                    )
+                    // Des points à la place du sens caché : il y a quelque chose à toucher
+                    val meaning = bubble.breakdown?.let { shortMeaning(it, i, lang) }.orEmpty().let { if (it.isEmpty() || shown(i)) it else "···" }
+                    // Homophones : une ligne chacun, pour que le premier ne chasse pas le second
+                    val lines = meaning.split('\n')
+                    lines.forEach {
+                        Text(
+                            it,
+                            fontSize = 12.sp, lineHeight = 14.sp, maxLines = if (lines.size > 1) 1 else 2, overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.widthIn(max = if (small) 76.dp else maxOf(108, word.surface.length * 24).dp),
+                        )
+                    }
                 }
                 if (punctuation.isNotEmpty()) RubyText(listOf(Ruby(punctuation)), kindColor(WordKind.SYMBOL), 24.sp)
             }
@@ -449,7 +454,7 @@ private fun GlossedSentence(
     }
 }
 
-/** Le sens d'un mot en deux ou trois mots, ou le rôle d'une particule. */
+/** Le sens d'un mot en deux ou trois mots (une ligne par homophone), ou le rôle d'une particule. */
 private fun shortMeaning(breakdown: Breakdown, index: Int, lang: Lang): String {
     val reading = breakdown.words[index]
     val word = reading.word
@@ -458,8 +463,10 @@ private fun shortMeaning(breakdown: Breakdown, index: Int, lang: Lang): String {
         word.kind == WordKind.SYMBOL -> ""
         word.kind == WordKind.PARTICLE || word.kind == WordKind.COPULA ->
             roles.ifEmpty { reading.senses.firstOrNull()?.let { glosses(it, lang, 1) } ?: word.kind.label(lang) }
-        // Homophones : un sens de chacun, au lecteur de choisir
-        reading.senses.size > 1 -> reading.senses.take(2).joinToString(" / ") { glosses(it, lang, 1) }
+        // Homophones : un sens de chacun avec son kanji, au lecteur de choisir
+        reading.senses.size > 1 -> reading.senses.take(2).joinToString("\n") { s ->
+            listOfNotNull(s.entry.kanji.firstOrNull(), glosses(s, lang, 1)).joinToString(" ")
+        }
         reading.senses.size == 1 -> glosses(reading.senses.first(), lang, 2)
         word.kind == WordKind.PROPER_NOUN -> word.kind.label(lang)
         else -> roles

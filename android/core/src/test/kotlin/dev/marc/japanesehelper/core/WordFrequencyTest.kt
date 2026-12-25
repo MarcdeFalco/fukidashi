@@ -13,6 +13,15 @@ class WordFrequencyTest {
     }
 
     @Test
+    fun farRarerHomophonesAreNegligible() {
+        val normal = WordFrequency.of(FUTSUU, null)
+        assertTrue(WordFrequency.negligible(WordFrequency.of(CUT_OFF, null), normal))
+        assertTrue(!WordFrequency.negligible(normal, normal))
+        // Fréquence inconnue : dans le doute, on garde
+        assertTrue(!WordFrequency.negligible(WordFrequency.of(-1, 1), normal))
+    }
+
+    @Test
     fun unknownWordsComeAfterKnownOnes() {
         assertEquals(1001, WordFrequency.of(-1, 1))
         assertEquals(null, WordFrequency.of(-1, null))

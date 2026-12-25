@@ -14,8 +14,8 @@ import kotlin.test.assertTrue
 /** Découpage de la phrase, avec quelques entrées de JMdict recopiées. */
 class BreakdownTest {
     private val dict = object : WordDictionary {
-        private fun entry(id: Long, kanji: String?, kana: String, vararg senses: Sense, common: Boolean = true) =
-            DictEntry(id, listOfNotNull(kanji), listOf(kana), listOf(kana), senses.toList(), emptyList(), common)
+        private fun entry(id: Long, kanji: String?, kana: String, vararg senses: Sense, common: Boolean = true, frequency: Int? = null) =
+            DictEntry(id, listOfNotNull(kanji), listOf(kana), listOf(kana), senses.toList(), emptyList(), common, frequency)
 
         private fun sense(gloss: String, pos: String, misc: String = "", info: String = "") =
             Sense(listOf(gloss), pos.split(" "), misc.split(" ").filter { it != "" }, listOf(info).filter { it != "" })
@@ -33,6 +33,10 @@ class BreakdownTest {
             entry(10, "話す", "はなす", sense("to talk", "v5s vt")),
             entry(13, "強い", "こわい", sense("tough", "adj-i", "uk"), common = false),
             entry(14, "怖い", "こわい", sense("scary", "adj-i")),
+            entry(15, "普通", "ふつう", sense("normal", "n"), frequency = 368),
+            entry(16, "不通", "ふつう", sense("suspension", "n"), frequency = 554),
+            entry(17, "公演", "こうえん", sense("performance", "n"), frequency = 430),
+            entry(18, "公園", "こうえん", sense("park", "n"), frequency = 440),
             entry(12, null, "とする", sense("to try to", "exp vs-i")),
             entry(11, null, "さっぱり", sense("refreshed", "adv"), sense("not at all (with neg. verb)", "adv")),
         )
@@ -81,6 +85,9 @@ class BreakdownTest {
         assertEquals(listOf("refreshed"), glosses("気分がさっぱりとした", "さっぱり"))
         // En kana, impossible de trancher : les deux verbes
         assertEquals(listOf("to separate", "to talk"), glosses("はなさないで！", "はなさないで"))
+        // Un homophone bien plus rare n'est pas proposé, deux mots courants le sont
+        assertEquals(listOf("normal"), glosses("こわくないよ！ふつう！", "ふつう"))
+        assertEquals(listOf("performance", "park"), glosses("こうえんにいく", "こうえん"))
         // 強い (dur) s'écrit d'habitude en kana, mais il est rare
         assertEquals(listOf("scary"), glosses("こわくない", "こわくない"))
     }

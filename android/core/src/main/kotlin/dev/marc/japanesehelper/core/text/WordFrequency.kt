@@ -10,6 +10,13 @@ object WordFrequency {
             .bufferedReader().useLines { lines -> lines.associate { l -> l.substringBefore('\t').toLong() to l.substringAfter('\t').toInt() } }
     }
 
+    /**
+     * [level] désigne-t-il un mot trop rare à côté de [best] pour être proposé ? Écart de 130 centibels, soit
+     * vingt fois : 不通 disparaît derrière 普通, 公園 reste à côté de 公演. Fréquence inconnue : on ne tranche pas.
+     */
+    fun negligible(level: Int?, best: Int?): Boolean =
+        level != null && best != null && level < UNKNOWN && level - best >= 130
+
     /** Toutes les valeurs du fichier sont plus petites. */
     private const val UNKNOWN = 1000
 
