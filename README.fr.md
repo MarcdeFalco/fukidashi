@@ -14,6 +14,8 @@ L'onglet « Phrase » la déroule mot par mot : lecture, sens, rôle, et tournur
 Il fait aussi chercher le type de la phrase (question, ordre, condition, citation…), puis montre
 l'indice qui le signale. Les noms de personnages que l'analyse coupe mal (よつば) se retiennent depuis
 la fiche d'un mot.
+« Étudier case par case » avance dans la page une case après l'autre, dans l'ordre japonais : la case
+reste à l'écran, avec le texte de ses bulles déjà lu, et le sens sous chaque mot.
 « Apprendre » garde un mot avec sa phrase dans « Mes mots », où l'application le fait réviser
 à intervalles croissants. Les furigana peuvent rester masqués jusqu'à ce que vous touchiez le mot ;
 ceux des mots retenus ne s'affichent plus d'office.

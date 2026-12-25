@@ -216,7 +216,7 @@ private fun WordLine(
 
 /** Sens retenu. En français, l'anglais reste dessous : les gloses françaises de JMdict sont triées par ordre alphabétique. */
 @Composable
-private fun Meaning(sense: EntrySense, lang: Lang) {
+internal fun Meaning(sense: EntrySense, lang: Lang) {
     Text(glosses(sense, lang), style = MaterialTheme.typography.bodyLarge)
     if (lang == Lang.FR && sense.fr != null) {
         Text(
@@ -226,5 +226,6 @@ private fun Meaning(sense: EntrySense, lang: Lang) {
     }
 }
 
-private fun glosses(s: EntrySense, lang: Lang): String =
-    s.fr?.takeIf { lang == Lang.FR }?.glosses?.take(5)?.joinToString(", ") ?: s.en.glosses.take(3).joinToString(", ")
+/** Au plus [max] gloses ; sans [max], assez pour cerner le mot. */
+internal fun glosses(s: EntrySense, lang: Lang, max: Int? = null): String =
+    s.fr?.takeIf { lang == Lang.FR }?.glosses?.take(max ?: 5)?.joinToString(", ") ?: s.en.glosses.take(max ?: 3).joinToString(", ")

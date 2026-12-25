@@ -30,6 +30,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -97,6 +98,7 @@ private val SelectedColor = Color(0xFFFFEB3B)
 
 @Composable
 fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource) {
+    val panelStudy by vm.panelStudy.collectAsStateWithLifecycle()
     val pager = rememberPagerState(initialPage = vm.startPage) { source.pageCount }
     val detections by vm.detections.collectAsStateWithLifecycle()
     val selection by vm.selection.collectAsStateWithLifecycle()
@@ -116,6 +118,11 @@ fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource)
     LaunchedEffect(pager.currentPage) { vm.setCurrentPage(pager.currentPage) }
     val scope = rememberCoroutineScope()
     val isZoomed by rememberUpdatedState(zoomed)
+
+    panelStudy?.let {
+        PanelScreen(vm, study, it)
+        return
+    }
 
     Box(Modifier.fillMaxSize().background(if (EInk.isEInk) Color.White else Color.Black)) {
         // Sens de lecture japonais : page suivante à gauche
@@ -177,12 +184,17 @@ fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource)
             )
         }
 
-        // Livre papier : photographier la page suivante
-        if (source is CapturedPages && selection == null) {
-            Button(
-                onClick = vm::openCamera,
-                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
-            ) { Text(stringResource(R.string.reader_next_photo)) }
+        if (selection == null && !zoomed) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (modelsReady && !unreadable) {
+                    FilledTonalButton(onClick = vm::openPanels) { Text(stringResource(R.string.reader_study_panels)) }
+                }
+                // Livre papier : photographier la page suivante
+                if (source is CapturedPages) Button(onClick = vm::openCamera) { Text(stringResource(R.string.reader_next_photo)) }
+            }
         }
 
         selection?.let { sel ->
