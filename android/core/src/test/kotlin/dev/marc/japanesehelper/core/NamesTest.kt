@@ -28,7 +28,7 @@ class NamesTest {
         assertEquals(listOf("ふうか"), names("今日はふうかさんと遊ぶ"))
         assertEquals(listOf("えな"), names("えなちゃんとみうらちゃん"))
         assertEquals(listOf("ルフィ"), names("ルフィさん"))
-        assertEquals(listOf("とー", "よつば"), names("とーちゃん、よつばおなかすいた"))
+        assertEquals(listOf("よつば"), names("とーちゃん、よつばおなかすいた"))
     }
 
     /** Ni たくさん, ni ちゃんと, ni les parents ne sont des personnages à deviner. */

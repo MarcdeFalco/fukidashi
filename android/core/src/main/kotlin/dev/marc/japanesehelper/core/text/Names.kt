@@ -9,6 +9,10 @@ internal object Names {
     private const val STAND_IN = "田中"
     private val HONORIFIC = Regex("ちゃん|さん|くん")
 
+    /** とーちゃん, おかーさん : l'allongement manga d'un mot de famille, un nom commun que Kuromoji ignore. */
+    private val KIN = Regex("お?(とー|かー|にー|ねー|じー|ばー)(ちゃん|さん)")
+    private val LONG = mapOf("と" to "とう", "か" to "かあ", "に" to "にい", "ね" to "ねえ", "じ" to "じい", "ば" to "ばあ")
+
     /** Formes qui peuvent suivre un nom, quand Kuromoji a mal coupé juste après lui. */
     private val AFTER = listOf("ちゃん", "さん", "くん", "は", "が", "も", "を", "に", "の", "と", "で", "へ", "って", "だ", "や")
 
@@ -32,7 +36,7 @@ internal object Names {
         val tokens = tokenize(replaced.toString()).map { t ->
             val span = standIns[at].takeIf { t.surface == STAND_IN }
             at += t.surface.length
-            if (span == null) t else name(text.substring(span), reading(span, plain)).also { placed++ }
+            if (span == null) t else token(text.substring(span), reading(span, plain)).also { placed++ }
         }
         if (placed == spans.size) return tokens
         // Le nom de remplacement s'est mêlé à ses voisins : on analyse les morceaux un à un
@@ -40,11 +44,17 @@ internal object Names {
             var start = 0
             for (s in spans) {
                 if (s.first > start) addAll(tokenize(text.substring(start, s.first)))
-                add(name(text.substring(s), reading(s, plain)))
+                add(token(text.substring(s), reading(s, plain)))
                 start = s.last + 1
             }
             if (start < text.length) addAll(tokenize(text.substring(start)))
         }
+    }
+
+    private fun token(surface: String, reading: String?): Token {
+        val kin = KIN.matchEntire(surface) ?: return name(surface, reading)
+        val prefix = if (surface.startsWith("お")) "お" else ""
+        return Token(surface, "名詞", "一般", "*", "*", "*", prefix + LONG.getValue(kin.groupValues[1].take(1)) + kin.groupValues[2], surface)
     }
 
     private fun name(surface: String, reading: String?) =
@@ -77,6 +87,7 @@ internal object Names {
         fun add(s: IntRange) {
             if (spans.none { s.first <= it.last && it.first <= s.last }) spans += s
         }
+        KIN.findAll(text).forEach { if (pieces.cutAt(it.range.first)) add(it.range) }
         // Noms retenus, les plus longs d'abord ; jamais au milieu d'un mot (えな dans 見えない)
         for (n in known.filter { it.isNotBlank() }.sortedByDescending { it.length }) {
             var i = text.indexOf(n)

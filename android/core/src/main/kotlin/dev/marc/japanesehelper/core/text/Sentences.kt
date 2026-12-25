@@ -247,7 +247,7 @@ object Sentences {
 
         /** てくれない？, てもらえますか : un service demandé sous forme de question. */
         private fun favour(): SentenceMatch? {
-            val m = grammar.lastOrNull { it.point.id == "tekureru" } ?: return null
+            val m = grammar.lastOrNull { it.point.id in setOf("tekureru", "temorau", "sasetemorau") } ?: return null
             val verb = t[m.last].baseForm
             val rest = (m.last + 1..last).map { t[it] }
             val negative = rest.any { it.baseForm in setOf("ない", "ん") || it.surface in setOf("ない", "ん", "ねえ") }
@@ -335,18 +335,14 @@ object Sentences {
                     }
                     // 食べられる veut souvent dire « pouvoir » : il faut quelqu'un qui agit
                     "rareru" -> if (t.getOrNull(m.first - 1)?.baseForm != "来る") agent(m.first)?.let { out += SentenceMatch(SentenceType.PASSIVE, listOf(it..it, m.first..m.last), sure = false) }
-                    "saseru" -> out += m.of(SentenceType.CAUSATIVE)
+                    "saseru", "sasetemorau" -> out += m.of(SentenceType.CAUSATIVE)
                     "saserareru" -> out += listOf(m.of(SentenceType.CAUSATIVE), m.of(SentenceType.PASSIVE))
                 }
             }
             return out
         }
 
-        /** Le に de celui qui agit, juste après une personne ou un être. */
-        private fun agent(before: Int) = (start + 1 until before).lastOrNull {
-            t[it].surface == "に" && t[it].pos2 == "格助詞" && (t[it - 1].pos2 == "代名詞" && t[it - 1].surface !in setOf("ここ", "そこ", "あそこ", "どこ") || t[it - 1].pos3 == "人名" || t[it - 1].surface in BEINGS)
-        }
+        /** Le に de celui qui agit, s'il y en a un. */
+        private fun agent(before: Int) = grammar.lastOrNull { it.point.id == "ni-agent" && it.first < before }?.first
     }
-
-    private val BEINGS = setOf("先生", "母", "父", "親", "人", "男", "女", "子供", "子", "友達", "犬", "猫", "奴", "敵", "警察", "医者", "兄", "姉", "弟", "妹", "さん", "君", "達", "たち", "みんな")
 }

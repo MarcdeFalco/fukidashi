@@ -14,7 +14,7 @@ data class GrammarPoint(
     val example: String? = null,
 ) {
     /** Construction, en abrégé : « V-て + しまう » (voir GrammarForms.kt). */
-    fun form(lang: Lang): String? = GRAMMAR_FORMS[id]?.let { if (lang == Lang.FR) it else it.replace("radical", "stem").replace("phrase", "sentence") }
+    fun form(lang: Lang): String? = GRAMMAR_FORMS[id]?.let { if (lang == Lang.FR) it else it.replace("radical", "stem").replace("phrase", "sentence").replace("qui agit", "who acts").replace("qui en profite", "who benefits") }
 }
 
 /** Textes d'un point de grammaire dans une langue donnée. */
@@ -113,6 +113,84 @@ object Grammar {
     private fun Token?.good() = this != null && pos1 == "形容詞" && baseForm in setOf("いい", "よい", "良い")
     private fun Token?.bad() = this != null && baseForm in setOf("だめ", "駄目", "ダメ")
 
+    private val PLACES = setOf("ここ", "そこ", "あそこ", "どこ", "こっち", "そっち", "あっち", "どっち", "こちら", "そちら", "あちら", "どちら", "これ", "それ", "あれ", "どれ", "何", "なに", "なん")
+
+    /** Mots qui désignent une personne ou un animal, seuls ou en fin de nom composé. */
+    private val BEINGS = setOf(
+        "先生", "母", "父", "親", "両親", "人", "男", "女", "子供", "子ども", "子", "友達", "友だち", "犬", "猫", "奴", "敵", "警察", "医者", "兄", "姉", "弟", "妹",
+        "夫", "妻", "息子", "娘", "赤ちゃん", "祖父", "祖母", "お母さん", "お父さん", "お兄さん", "お姉さん", "お兄ちゃん", "お姉ちゃん", "おばさん", "おじさん",
+        "おばあちゃん", "おじいちゃん", "ママ", "パパ", "さん", "君", "くん", "ちゃん", "様", "達", "たち", "みんな", "家族", "店員", "警官", "社長", "部長", "先輩", "後輩",
+        "仲間", "王", "神", "鬼", "悪魔", "誰", "だれ", "やつ", "者", "ばあちゃん", "じいちゃん", "母さん", "父さん", "兄さん", "姉さん", "兄ちゃん", "姉ちゃん",
+    )
+
+    private fun Token.being() = isName || pos3 == "人名" || surface in BEINGS || pos1 == "名詞" && baseForm.endsWith("ちゃん") ||
+        pos1 == "名詞" && baseForm.endsWith("さん") && pos2 == "一般" || pos2 == "代名詞" && surface !in PLACES
+
+    /** Verbes dont le に garde son sens ordinaire (lieu, but, personne visée), quelle que soit la suite. */
+    private val AIMING = setOf("会う", "あう", "勝つ", "負ける", "任せる", "似る", "頼む", "近づく", "触る", "触れる", "謝る", "従う", "抱きつく", "付き合う", "なる")
+    private val MOVING = setOf(
+        "行く", "いく", "来る", "くる", "帰る", "入る", "出る", "乗る", "のる", "着く", "座る", "住む", "置く", "書く", "貼る", "入れる", "載せる", "乗せる", "のせる",
+        "連れる", "送る", "戻る", "登る", "泊まる", "集まる", "呼ぶ", "上がる", "落ちる", "隠す", "しまう", "運ぶ", "並べる", "埋める",
+    )
+    private val RECEIVING = setOf("もらう", "貰う", "いただく", "借りる", "習う", "教わる")
+
+    /**
+     * Rôle du に au morceau [i], d'après le verbe dont il dépend : le premier qui suit, ou, pour une personne
+     * devant une citation (母に行けと言われた), celui qui la rapporte. Null si ce n'est pas un に de nom.
+     */
+    private fun List<Token>.niRole(i: Int): String? {
+        if (!at(i).particle("に", pos2 = "格助詞")) return null
+        val noun = at(i - 1) ?: return "ni"
+        val being = noun.being()
+        var verb = nextVerb(i + 1) ?: return "ni"
+        var end = verbEnd(verb)
+        if (being && at(end + 1).particle("と", "って") && plainVoice(verb, end)) {
+            nextVerb(end + 2)?.takeIf { it <= end + 3 && at(it)?.baseForm in SAYING }?.let { verb = it; end = verbEnd(it) }
+        }
+        val after = subList(verb + 1, end + 1)
+        val base = this[verb].baseForm
+        fun has(vararg b: String) = after.any { it.baseForm in b }
+        val causative = after.any { it.pos2 == "接尾" && it.baseForm in setOf("せる", "させる") }
+        val passive = after.any { it.pos2 == "接尾" && it.baseForm in setOf("れる", "られる") }
+        // 〜られない veut plus souvent dire « ne pas pouvoir »
+        val unsure = !causative && has("られる") && after.any { it.neg() }
+        val favor = has("もらう", "もらえる", "いただく", "いただける", "ほしい", "欲しい")
+        val benefit = has("くれる", "くださる", "あげる", "やる")
+        val role = when {
+            base in AIMING -> return "ni"
+            favor -> "ni-favor"
+            causative && passive -> "ni-forcer"
+            causative -> "ni-causee"
+            unsure -> "ni-either"
+            passive -> "ni-agent"
+            !being -> return "ni"
+            benefit -> "ni-benefit"
+            base in RECEIVING -> "ni-source"
+            else -> return "ni"
+        }
+        if (being) return role
+        // Lieu, moment, but : 机に置かれた, 誕生日に買ってもらった, 一緒に食べてもらった
+        val ordinary = base in MOVING || noun.surface in PLACES || noun.pos2 in setOf("サ変接続", "副詞可能", "形容動詞語幹", "数", "非自立", "接尾") || noun.pos3 == "地域" || noun.pos1 != "名詞"
+        return if (ordinary) "ni" else "ni-either"
+    }
+
+    /** Premier verbe à partir de [from], dans la même phrase. */
+    private fun List<Token>.nextVerb(from: Int): Int? =
+        // Les paroles entre guillemets ont leur propre verbe : 先生に「帰れ」と言われた
+        generateSequence(from) { i ->
+            if (at(i)?.surface in setOf("「", "『")) (i + 1..lastIndex).firstOrNull { this[it].surface.last() in "」』" }?.plus(1) else i + 1
+        }.takeWhile { at(it) != null && (!at(it).isEnd() || this[it].pos2 == "読点" || this[it].surface in setOf("「", "『")) }
+            .firstOrNull { this[it].pos1 == "動詞" && this[it].pos2 == "自立" }
+
+    /** Dernier morceau du verbe [verb], auxiliaires compris. */
+    private fun List<Token>.verbEnd(verb: Int): Int {
+        var j = verb
+        while (at(j + 1)?.let { it.pos1 == "助動詞" || it.pos1 in setOf("動詞", "形容詞") && it.pos2 in setOf("接尾", "非自立") || it.te() } == true) j++
+        return j
+    }
+
+    private fun List<Token>.plainVoice(verb: Int, end: Int) = subList(verb + 1, end + 1).none { it.pos1 == "動詞" }
+
     /** Fin de phrase à partir de [i], particules finales comprises ; une virgule ne finit rien. */
     private fun List<Token>.ends(i: Int, comma: Boolean = false): Boolean {
         var j = i
@@ -161,8 +239,30 @@ object Grammar {
             "本を読む。 Lire un livre.") { t, i -> i.takeIf { t[i].particle("を") } }
         rule("ni", "〜に", "Destination, lieu, temps, destinataire", "N5",
             "Point d'arrivée : lieu où l'on va ou où quelque chose se trouve, moment précis, " +
-                "personne à qui l'on donne ou parle, but ; agent d'un verbe passif.",
-            "駅に行く。 Aller à la gare.") { t, i -> i.takeIf { t[i].particle("に", pos2 = "格助詞") } }
+                "personne à qui l'on donne ou parle, but.",
+            "駅に行く。 Aller à la gare.") { t, i -> i.takeIf { t.niRole(i) == "ni" } }
+        rule("ni-agent", "〜に", "Celui qui agit (« par »)", "N4",
+            "Avec un verbe au passif, に marque celui qui fait l'action, et non celui vers qui elle va.",
+            "犬に噛まれた。 Je me suis fait mordre par un chien.") { t, i -> i.takeIf { t.niRole(i) == "ni-agent" } }
+        rule("ni-favor", "〜に", "Celui qui agit (à ma demande ou pour moi)", "N4",
+            "Avec 〜てもらう, 〜ていただく ou 〜てほしい, に marque celui qui fait l'action : 父に買ってもらう, c'est le père qui achète.",
+            "父に買ってもらった。 Mon père me l'a acheté.") { t, i -> i.takeIf { t.niRole(i) == "ni-favor" } }
+        rule("ni-causee", "〜に", "Celui à qui on le fait faire", "N4",
+            "Avec 〜せる／〜させる, に marque celui qui fait l'action parce qu'on l'y pousse ou qu'on le laisse faire.",
+            "子供に薬を飲ませる。 Faire prendre un médicament à un enfant.") { t, i -> i.takeIf { t.niRole(i) == "ni-causee" } }
+        rule("ni-forcer", "〜に", "Celui qui oblige", "N3",
+            "Avec 〜せられる／〜させられる, に marque celui qui force ; c'est le sujet, souvent « moi », qui fait l'action.",
+            "母に行かせられた。 Ma mère m'a obligé à y aller.") { t, i -> i.takeIf { t.niRole(i) == "ni-forcer" } }
+        rule("ni-source", "〜に", "De qui on le reçoit", "N4",
+            "Avec もらう, 借りる, 習う, 教わる, に marque celui qui donne, prête ou enseigne (« de », « à »). から est possible aussi.",
+            "父にもらった。 Je l'ai reçu de mon père.") { t, i -> i.takeIf { t.niRole(i) == "ni-source" } }
+        rule("ni-benefit", "〜に", "À qui, pour qui", "N4",
+            "Avec 〜てくれる, 〜てあげる ou 〜てやる, に marque celui qui reçoit ; celui qui agit est marqué par が ou は.",
+            "妹に買ってあげた。 Je l'ai acheté pour ma petite sœur.") { t, i -> i.takeIf { t.niRole(i) == "ni-benefit" } }
+        rule("ni-either", "〜に", "Celui qui agit, ou bien destination, moment, but", "N4",
+            "Avec un passif, un causatif, 〜てもらう ou 〜てほしい, に marque souvent celui qui agit ; il peut aussi garder son sens " +
+                "ordinaire. Demandez-vous si le mot devant に peut faire l'action.",
+            "大工に直してもらった。 Je l'ai fait réparer par un charpentier.") { t, i -> i.takeIf { t.niRole(i) == "ni-either" } }
         rule("he", "〜へ", "Direction", "N5",
             "Direction d'un déplacement (« vers »). Se prononce « e ».",
             "東へ向かう。 Se diriger vers l'est.") { t, i -> i.takeIf { t[i].particle("へ") } }
@@ -348,10 +448,26 @@ object Grammar {
         rule("tearu", "〜てある", "État résultant (voulu)", "N4",
             "Quelque chose a été fait (par quelqu'un) et l'état demeure.",
             "窓が開けてある。 La fenêtre a été ouverte (et l'est).") { t, i -> teForm(t, i, "ある") }
-        rule("tekureru", "〜てくれる／〜てもらう／〜てあげる", "Service rendu", "N4",
-            "Faire quelque chose pour quelqu'un : くれる (pour moi), もらう (je reçois le service), あげる (je le rends).",
-            "教えてくれた。 Il me l'a expliqué.") { t, i ->
-            teForm(t, i, "くれる", "もらう", "もらえる", "あげる", "くださる", "いただく", "いただける")
+        rule("temorau", "〜てもらう", "On le fait pour moi, à ma demande", "N4",
+            "« Obtenir que quelqu'un fasse » : le sujet est celui qui reçoit le service, et に marque celui qui agit. " +
+                "En français, on retourne la phrase : « X me l'a fait ». 〜ていただく est plus poli.",
+            "父に買ってもらった。 Mon père me l'a acheté (j'ai obtenu de lui qu'il l'achète).") { t, i ->
+            teForm(t, i, "もらう", "もらえる", "いただく", "いただける")
+        }
+        rule("sasetemorau", "〜させてもらう", "On me laisse faire", "N3",
+            "Causatif + 〜てもらう : je le fais avec l'accord de quelqu'un, marqué par に. Parfois, on m'aide à le faire " +
+                "(食べさせてもらう : on me donne à manger). 〜させていただく, très poli, annonce souvent ce qu'on va faire.",
+            "先に帰らせてもらった。 On m'a laissé rentrer plus tôt.") { t, i ->
+            if (t[i].pos2 == "接尾" && t[i].baseForm in setOf("せる", "させる")) teForm(t, i + 1, "もらう", "もらえる", "いただく", "いただける") else null
+        }
+        rule("teageru", "〜てあげる", "Le faire pour quelqu'un d'autre", "N4",
+            "Le sujet rend le service, à quelqu'un qui n'est pas « moi » ; に marque souvent celui qui en profite.",
+            "妹に買ってあげた。 Je l'ai acheté pour ma petite sœur.") { t, i -> teForm(t, i, "あげる") }
+        rule("tekureru", "〜てくれる", "Quelqu'un le fait pour moi", "N4",
+            "Le sujet (が, は) rend le service, à moi ou à mes proches. Même fait que 〜てもらう, vu du côté de celui qui agit. " +
+                "〜てくださる est plus poli.",
+            "父が買ってくれた。 Mon père me l'a acheté.") { t, i ->
+            teForm(t, i, "くれる", "くださる")
                 ?.takeIf { t[it].surface != "ください" && !(t[it].surface == "くれ" && t.ends(it + 1, comma = true)) }
         }
         rule("tekudasai", "〜てください", "Demande polie", "N5", "Demande de faire quelque chose (« s'il vous plaît, … »).",

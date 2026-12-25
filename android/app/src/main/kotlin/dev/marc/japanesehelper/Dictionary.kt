@@ -35,12 +35,15 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : WordDicti
         }
     }
 
-    /** Entrées dont une forme écrite est exactement [text], les plus courantes d'abord. */
+    /**
+     * Entrées dont une forme est exactement [text], les plus courantes d'abord. Entre homophones écrits en
+     * kana : ceux qui s'écrivent d'habitude ainsi, puis selon la fréquence du kanji (買う avant 飼う).
+     */
     override fun lookup(text: String, limit: Int): List<DictEntry> =
         db.rawQuery(
-            """SELECT e.id, e.kanji, e.kana, e.senses_en, e.senses_fr, e.common, MIN(f.rank) AS r
+            """SELECT e.id, e.kanji, e.kana, e.senses_en, e.senses_fr, e.common, $FREQUENCY AS freq, MIN(f.rank) AS r
                FROM form f JOIN entry e ON e.id = f.entry_id
-               WHERE f.text = ? GROUP BY e.id ORDER BY r, e.id LIMIT ?""",
+               WHERE f.text = ? GROUP BY e.id ORDER BY r, ${if (Kana.hasKanji(text)) "" else "$HOMOPHONES, "}e.id LIMIT ?""",
             arrayOf(text, limit.toString()),
         ).use { c ->
             buildList { while (c.moveToNext()) add(entry(c)) }
@@ -48,7 +51,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : WordDicti
 
     /** Entrée JMdict [id], ou null si elle a disparu du dictionnaire. */
     fun entry(id: Long): DictEntry? =
-        db.rawQuery("SELECT id, kanji, kana, senses_en, senses_fr, common FROM entry WHERE id = ?", arrayOf(id.toString()))
+        db.rawQuery("SELECT id, kanji, kana, senses_en, senses_fr, common, $FREQUENCY FROM entry e WHERE id = ?", arrayOf(id.toString()))
             .use { c -> if (c.moveToFirst()) entry(c) else null }
 
     private fun entry(c: android.database.Cursor) = DictEntry(
@@ -59,6 +62,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : WordDicti
         senses = senses(c.getString(3)),
         sensesFr = c.getString(4)?.let(::senses).orEmpty(),
         common = c.getInt(5) == 1,
+        frequency = c.intOrNull(6),
     )
 
     /**
@@ -128,6 +132,11 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : WordDicti
 
     companion object {
         private const val ASSET = "models/dictionary.db"
+
+        /** Rang de fréquence du premier kanji de l'entrée ; e.kanji commence par [["買う", … */
+        private const val FREQUENCY = "(SELECT k.freq FROM kanji k WHERE k.literal = substr(e.kanji, 4, 1))"
+        private const val HOMOPHONES =
+            "CASE WHEN e.kanji = '[]' OR instr(e.senses_en, '\"uk\"') > 0 THEN 0 ELSE COALESCE(freq, 9999) END"
 
         private val mutex = Mutex()
         private var instance: Dictionary? = null

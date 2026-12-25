@@ -176,7 +176,8 @@ data class Breakdown(val blocks: List<Block>, val words: List<WordReading>) {
         /** Entrées et sens les plus vraisemblables : même nature, même lecture, puis l'ordre de JMdict. */
         private fun senses(analysis: Analysis, index: Int, dict: WordDictionary, readings: Map<Int, String>): List<EntrySense> {
             val word = analysis.words[index]
-            if (word.name != null) return named(word, dict)
+            // Un nom n'a pas de sens à donner : よつば n'est pas le trèfle
+            if (word.name != null) return emptyList()
             val head = word.head
             // 三千円 : la définition de 三 seul n'aiderait pas
             val parts = if (word.kind == WordKind.NUMBER) emptyList() else listOf(head.baseForm.takeIf { it != "*" } ?: head.surface, head.surface)
@@ -193,24 +194,26 @@ data class Breakdown(val blocks: List<Block>, val words: List<WordReading>) {
                     e.sensesFr.map { e to it }.minWithOrNull(order)?.second?.takeIf { !negativeOnly(en) || negativeOnly(it) },
                 )
                 val first = meaning(best.first, best.second)
-                if (!kana || usuallyKana(best.first)) return listOf(first)
+                // かく : 掻く s'écrit souvent en kana, mais 書く est bien plus courant
+                val rival = { e: DictEntry -> word.kind == WordKind.VERB && key !in KANA_VERBS && (e.frequency ?: UNRANKED) < (best.first.frequency ?: UNRANKED) }
+                val kanaWord = usuallyKana(best.first)
+                val need = entries.firstOrNull { "要る" in it.kanji }?.takeIf { head.surface == "いる" && word.tokens.size == 1 }
+                if (need != null) return listOf(first, meaning(need, need.senses.first()))
+                if (!kana || kanaWord && entries.none(rival)) return listOf(first)
                 // Écrit en kana alors qu'il s'écrit d'habitude en kanji : tous les homophones courants de même nature
-                val others = entries.filter { it.id != best.first.id && it.common && !usuallyKana(it) }.mapNotNull { e ->
+                val others = entries.filter { it.id != best.first.id && it.common && !usuallyKana(it) && (!kanaWord || rival(it)) }.mapNotNull { e ->
                     e.senses.map { e to it }.minWithOrNull(order)
                         ?.takeIf { (_, s) -> s.pos.any { fits(it, word.kind) } && conjugates(s, head) }?.let { meaning(e, it.second) }
                 }
-                return listOf(first) + others.take(2)
+                return if (kanaWord) others.take(2) + first else listOf(first) + others.take(2)
             }
             return emptyList()
         }
 
-        /** Un nom n'a pas de sens à donner (よつば n'est pas le trèfle), sauf un mot familier allongé : とーちゃん = とうちゃん. */
-        private fun named(word: Word, dict: WordDictionary): List<EntrySense> {
-            if (word.tokens.size == 1) return emptyList()
-            val keys = listOf(word.surface, word.surface.replace('ー', 'う'), word.surface.replace('ー', 'あ'))
-            val entry = keys.distinct().firstNotNullOfOrNull { dict.lookup(it, 1).firstOrNull() } ?: return emptyList()
-            return listOf(EntrySense(entry, entry.senses.first(), entry.sensesFr.firstOrNull()))
-        }
+        /** Verbes-outils : écrits en kana, ils n'ont pas d'homophone à craindre (くれる n'est pas 暮れる). */
+        private val KANA_VERBS = setOf("くれる", "いる", "ある", "する", "なる", "やる", "できる", "もらう", "いただく", "くださる")
+
+        private const val UNRANKED = 9999
 
         private fun usuallyKana(e: DictEntry) = e.kanji.isEmpty() || e.senses.any { "uk" in it.misc }
 
@@ -240,6 +243,8 @@ data class Breakdown(val blocks: List<Block>, val words: List<WordReading>) {
         /** Même groupe de conjugaison que celui reconnu par Kuromoji (toujours vrai pour les autres mots). */
         private fun conjugates(s: Sense, head: Token): Boolean = when {
             head.pos1 != "動詞" -> true
+            // いる seul : Kuromoji hésite entre 要る et 居る, de loin le plus courant
+            head.surface == "いる" -> "v1" in s.pos
             head.conjType.startsWith("一段") -> s.pos.any { it.startsWith("v1") }
             head.conjType.startsWith("五段") -> s.pos.any { it.startsWith("v5") }
             head.conjType.startsWith("サ変") -> s.pos.any { it.startsWith("vs") }

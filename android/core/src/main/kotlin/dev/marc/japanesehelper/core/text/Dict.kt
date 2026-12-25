@@ -12,6 +12,8 @@ data class DictEntry(
     val senses: List<Sense>,
     val sensesFr: List<Sense>,
     val common: Boolean,
+    /** Rang de fréquence du premier kanji (1 = le plus courant), null si inconnu. */
+    val frequency: Int? = null,
 )
 
 /** Recherche d'une forme exacte, écrite ou lue, les entrées les plus courantes d'abord. */
