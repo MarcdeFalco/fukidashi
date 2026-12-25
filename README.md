@@ -13,7 +13,7 @@ of the sentence, explained in English or French. The “Sentence” tab goes thr
 reading, meaning, role, with multi-word expressions explained as a whole. It also asks what kind of sentence it
 is (question, command, condition, quotation…), then shows the clue that tells. Character names
 the analyzer splits wrongly (よつば) can be remembered from a word’s card. “Study panel by panel” steps through the page in Japanese reading order: the panel stays on screen, with its
-bubbles already read and a meaning under each word. “Learn” keeps a word with its sentence in
+bubbles already read; the meaning of a word stays hidden until you tap it. “Learn” keeps a word with its sentence in
 “My words”, where the app has you review it at growing intervals. Furigana can stay hidden until you tap a word, and those of words you know
 are no longer shown up front.
 

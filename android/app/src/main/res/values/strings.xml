@@ -60,6 +60,8 @@
     <string name="panel_image">Manga panel</string>
     <string name="panel_next">← Next panel</string>
     <string name="panel_previous">Previous →</string>
+    <string name="panel_show_meanings">Show meanings</string>
+    <string name="panel_hide_meanings">Hide meanings</string>
     <string name="panel_more">Sentence in detail</string>
     <string name="panel_less">Show less</string>
     <string name="panel_close_word">Close word</string>

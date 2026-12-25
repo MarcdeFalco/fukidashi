@@ -110,7 +110,8 @@ private const val IMAGE_SHARE = 0.45f
 
 /**
  * Étude case par case : la case reste à l'écran, et le texte de ses bulles s'affiche dessous (à
- * côté si l'écran est large), chaque mot avec sa lecture et son sens. Le détail se déplie.
+ * côté si l'écran est large). Le sens des mots reste caché jusqu'à ce qu'on le demande, pour laisser
+ * le temps de le retrouver de mémoire. Le détail se déplie.
  */
 @Composable
 fun PanelScreen(vm: ReaderViewModel, study: StudyViewModel, panels: PanelStudy) {
@@ -309,7 +310,8 @@ private fun Bubbles(vm: ReaderViewModel, study: StudyViewModel, panels: PanelStu
     }
 }
 
-/** Une bulle : la phrase avec le sens sous chaque mot, ses tournures, puis à la demande le reste. */
+/** Une bulle : la phrase et ses tournures, puis à la demande le sens et le reste. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BubbleStudy(
     vm: ReaderViewModel,
@@ -327,6 +329,9 @@ private fun BubbleStudy(
     val names by vm.characterNames.collectAsStateWithLifecycle()
     val cards by study.cards.collectAsStateWithLifecycle()
     var revealed by remember(bubble.analysis) { mutableStateOf(emptySet<Int>()) }
+    // Sens demandés : mot par mot, ou tous d'un coup
+    var meanings by remember(bubble.analysis) { mutableStateOf(emptySet<Int>()) }
+    var allMeanings by remember(bubble.analysis) { mutableStateOf(false) }
     var typesShown by remember(bubble.analysis) { mutableStateOf(false) }
     var detailed by remember { mutableStateOf(false) }
 
@@ -339,12 +344,17 @@ private fun BubbleStudy(
         val analysis = bubble.analysis ?: return@Column Text(text, fontSize = 22.sp, modifier = Modifier.padding(vertical = 12.dp))
         val hidden = hiddenWords(bubble, revealed, furigana, knownReadings)
         // Lecture masquée : un premier toucher la montre, le suivant ouvre la fiche du mot
-        val touch: (Int) -> Unit = { i ->
+        val openWord: (Int) -> Unit = { i ->
             revealed = revealed + i
             if (i !in hidden) onWord(i)
         }
+        // Dans la phrase, un indice à la fois : la lecture si elle est masquée, puis le sens, puis la fiche
+        val touch: (Int) -> Unit = { i ->
+            val concealed = !allMeanings && i !in meanings && bubble.breakdown?.let { shortMeaning(it, i, lang) }.orEmpty().isNotEmpty()
+            if (i in hidden || !concealed) openWord(i) else meanings = meanings + i
+        }
         val highlight = if (typesShown && detailed) analysis.sentences.flatMap { it.clues } else emptyList()
-        GlossedSentence(analysis, bubble, hidden, highlight, lang, touch)
+        GlossedSentence(analysis, bubble, hidden, { allMeanings || it in meanings }, highlight, lang, touch)
 
         bubble.word?.let { i ->
             // La fiche s'ouvre sous la phrase, souvent hors de l'écran
@@ -367,7 +377,7 @@ private fun BubbleStudy(
             }
         }
 
-        bubble.breakdown?.let { Phrases(analysis, it, hidden, lang) }
+        bubble.breakdown?.let { Phrases(analysis, it, hidden, allMeanings, lang) }
 
         when (val t = bubble.translation) {
             null -> {}
@@ -375,20 +385,33 @@ private fun BubbleStudy(
             is BubbleText.Done -> Text(t.text, fontSize = 16.sp, fontStyle = FontStyle.Italic, modifier = Modifier.padding(vertical = 4.dp))
             is BubbleText.Failed -> Text(stringResource(R.string.study_error, t.message), color = MaterialTheme.colorScheme.error)
         }
-        Row {
+        FlowRow {
+            TextButton(onClick = {
+                // Tout recacher, y compris les mots révélés un par un
+                if (allMeanings) meanings = emptySet()
+                allMeanings = !allMeanings
+            }) { Text(stringResource(if (allMeanings) R.string.panel_hide_meanings else R.string.panel_show_meanings)) }
             TextButton(onClick = { detailed = !detailed }) { Text(stringResource(if (detailed) R.string.panel_less else R.string.panel_more)) }
             if (onTranslate != null && bubble.translation == null) {
                 TextButton(onClick = { onTranslate(lang) }) { Text(stringResource(R.string.study_translate)) }
             }
         }
-        if (detailed) SentenceTab(analysis, bubble.breakdown, bubble.readings, hidden, lang, typesShown, { typesShown = !typesShown }, touch)
+        if (detailed) SentenceTab(analysis, bubble.breakdown, bubble.readings, hidden, lang, typesShown, { typesShown = !typesShown }, openWord)
     }
 }
 
-/** La phrase mot par mot : lecture au-dessus, sens ou rôle au-dessous. */
+/** La phrase mot par mot : lecture au-dessus ; au-dessous, sens ou rôle s'il est demandé ([shown]). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GlossedSentence(analysis: Analysis, bubble: Selection, hidden: Set<Int>, highlight: List<IntRange>, lang: Lang, onWord: (Int) -> Unit) {
+private fun GlossedSentence(
+    analysis: Analysis,
+    bubble: Selection,
+    hidden: Set<Int>,
+    shown: (Int) -> Boolean,
+    highlight: List<IntRange>,
+    lang: Lang,
+    onWord: (Int) -> Unit,
+) {
     FlowRow(
         Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -413,8 +436,8 @@ private fun GlossedSentence(analysis: Analysis, bubble: Selection, hidden: Set<I
                     RubyText(rubyOf(analysis, bubble.readings, i, i in hidden), kindColor(word.kind), 24.sp)
                     val small = word.kind == WordKind.PARTICLE || word.kind == WordKind.COPULA
                     Text(
-                        // Une ligne vide réserve la place : la phrase ne bouge pas quand le sens arrive
-                        bubble.breakdown?.let { shortMeaning(it, i, lang) }.orEmpty(),
+                        // Des points à la place du sens caché : il y a quelque chose à toucher
+                        bubble.breakdown?.let { shortMeaning(it, i, lang) }.orEmpty().let { if (it.isEmpty() || shown(i)) it else "···" },
                         fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.widthIn(max = if (small) 76.dp else maxOf(108, word.surface.length * 24).dp),
@@ -443,9 +466,9 @@ private fun shortMeaning(breakdown: Breakdown, index: Int, lang: Lang): String {
     }
 }
 
-/** Tournures de la phrase, une par ligne ; toucher en ouvre l'explication. */
+/** Tournures de la phrase, une par ligne ; toucher en ouvre l'explication, avec le sens s'il est caché. */
 @Composable
-private fun Phrases(analysis: Analysis, breakdown: Breakdown, hidden: Set<Int>, lang: Lang) {
+private fun Phrases(analysis: Analysis, breakdown: Breakdown, hidden: Set<Int>, meanings: Boolean, lang: Lang) {
     val expressions = breakdown.blocks.flatMap { it.expressionSpans }
     val points = breakdown.blocks.flatMap { b -> b.grammar.map { it.point } }.distinct()
     if (expressions.isEmpty() && points.isEmpty()) return
@@ -459,7 +482,7 @@ private fun Phrases(analysis: Analysis, breakdown: Breakdown, hidden: Set<Int>, 
                 Row {
                     Text(pattern, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(8.dp))
-                    Text(meaning, style = MaterialTheme.typography.bodyMedium, maxLines = if (open == id) 4 else 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (meanings || open == id) meaning else "···", style = MaterialTheme.typography.bodyMedium, maxLines = if (open == id) 4 else 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (open == id) more()
             }

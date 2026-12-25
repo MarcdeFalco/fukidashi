@@ -59,6 +59,8 @@
     <string name="panel_image">Case du manga</string>
     <string name="panel_next">← Case suivante</string>
     <string name="panel_previous">Précédente →</string>
+    <string name="panel_show_meanings">Voir le sens</string>
+    <string name="panel_hide_meanings">Cacher le sens</string>
     <string name="panel_more">Phrase en détail</string>
     <string name="panel_less">Replier</string>
     <string name="panel_close_word">Fermer la fiche</string>
