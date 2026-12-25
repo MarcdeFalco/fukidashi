@@ -60,6 +60,8 @@ et l'adresse dans `scripts/fetch-models.sh`.
 - **CPU** : 6 threads (mieux que 4 ou 8 sur Snapdragon 8 Elite) et sans arène mémoire
   (1,05 Go -> 630 Mo, même vitesse).
 - **Lectures** : celles de Kuromoji sont corrigées par JMdict (夜中, 一人).
+- **Cases** (`Panels.kt`) : pas de modèle, on suit les gouttières bordées d'un trait. En cas de doute, on ne
+  coupe pas : deux cases réunies se lisent encore, une case tranchée non.
 - **Processeurs lents** : une détection à la fois, que la lecture d'une bulle interrompt.
 
 | | Détection d'une page | Lecture d'une bulle |

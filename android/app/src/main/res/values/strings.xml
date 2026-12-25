@@ -44,12 +44,27 @@
         <item quantity="one">%d zone</item>
         <item quantity="other">%d zones</item>
     </plurals>
+    <string name="reader_study_panels">Study panel by panel</string>
     <string name="reader_next_photo">Photograph the next page</string>
     <plurals name="source_images">
         <item quantity="one">%d image</item>
         <item quantity="other">%d images</item>
     </plurals>
     <string name="source_photos">Photos</string>
+
+    <!-- Panel-by-panel study -->
+    <string name="panel_close">✕ Full page</string>
+    <string name="panel_page">Page %1$d / %2$d</string>
+    <string name="panel_position">panel %1$d / %2$d</string>
+    <string name="panel_preparing">Preparing the panels…</string>
+    <string name="panel_image">Manga panel</string>
+    <string name="panel_next">← Next panel</string>
+    <string name="panel_previous">Previous →</string>
+    <string name="panel_show_meanings">Show meanings</string>
+    <string name="panel_hide_meanings">Hide meanings</string>
+    <string name="panel_more">Sentence in detail</string>
+    <string name="panel_less">Show less</string>
+    <string name="panel_close_word">Close word</string>
 
     <!-- Study sheet -->
     <string name="study_reading">Reading the bubble…</string>

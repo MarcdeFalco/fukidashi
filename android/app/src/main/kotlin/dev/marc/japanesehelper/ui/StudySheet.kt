@@ -141,10 +141,7 @@ fun StudySheet(
                 is BubbleText.Failed -> Text(stringResource(R.string.study_error, text.message), color = MaterialTheme.colorScheme.error)
                 is BubbleText.Done -> {
                     val analysis = selection.analysis
-                    val hidden = analysis?.words?.indices?.filter { i ->
-                        val kanji = Furigana.kanjiReadings(rubyOf(analysis, selection.readings, i))
-                        kanji.isNotEmpty() && i != selection.word && i !in revealed && (!furigana || knownReadings.containsAll(kanji))
-                    }.orEmpty().toSet()
+                    val hidden = hiddenWords(selection, revealed, furigana, knownReadings)
                     if (analysis == null) {
                         Text(text.text, fontSize = 24.sp)
                         Loading(stringResource(R.string.study_analyzing))
@@ -203,6 +200,15 @@ fun StudySheet(
     }
 }
 
+/** Mots dont la lecture est masquée : ni touchés, ni déjà révélés. */
+internal fun hiddenWords(selection: Selection, revealed: Set<Int>, furigana: Boolean, knownReadings: Set<Ruby>): Set<Int> {
+    val analysis = selection.analysis ?: return emptySet()
+    return analysis.words.indices.filter { i ->
+        val kanji = Furigana.kanjiReadings(rubyOf(analysis, selection.readings, i))
+        kanji.isNotEmpty() && i != selection.word && i !in revealed && (!furigana || knownReadings.containsAll(kanji))
+    }.toSet()
+}
+
 @Composable
 internal fun Loading(label: String) {
     Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -218,7 +224,7 @@ internal fun Loading(label: String) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CharacterName(analysis: Analysis, index: Int, names: Set<String>, onName: (String, Boolean) -> Unit) {
+internal fun CharacterName(analysis: Analysis, index: Int, names: Set<String>, onName: (String, Boolean) -> Unit) {
     val word = analysis.words[index]
     var choosing by remember(analysis, index) { mutableStateOf(false) }
     val found = word.name
@@ -329,7 +335,7 @@ internal fun RubyText(parts: List<Ruby>, color: Color, size: TextUnit) {
 // ---------------- Onglet « Mot » ----------------
 
 @Composable
-private fun WordTab(
+internal fun WordTab(
     analysis: Analysis,
     anyHidden: Boolean,
     index: Int?,

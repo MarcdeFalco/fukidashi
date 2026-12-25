@@ -42,6 +42,7 @@
         <item quantity="many">%d zones</item>
         <item quantity="other">%d zones</item>
     </plurals>
+    <string name="reader_study_panels">Étudier case par case</string>
     <string name="reader_next_photo">Photographier la page suivante</string>
     <plurals name="source_images">
         <item quantity="one">%d image</item>
@@ -49,6 +50,20 @@
         <item quantity="other">%d images</item>
     </plurals>
     <string name="source_photos">Photos</string>
+
+    <!-- Étude case par case -->
+    <string name="panel_close">✕ Page entière</string>
+    <string name="panel_page">Page %1$d / %2$d</string>
+    <string name="panel_position">case %1$d / %2$d</string>
+    <string name="panel_preparing">Préparation des cases…</string>
+    <string name="panel_image">Case du manga</string>
+    <string name="panel_next">← Case suivante</string>
+    <string name="panel_previous">Précédente →</string>
+    <string name="panel_show_meanings">Voir le sens</string>
+    <string name="panel_hide_meanings">Cacher le sens</string>
+    <string name="panel_more">Phrase en détail</string>
+    <string name="panel_less">Replier</string>
+    <string name="panel_close_word">Fermer la fiche</string>
 
     <!-- Étude d'une bulle -->
     <string name="study_reading">Lecture de la bulle…</string>

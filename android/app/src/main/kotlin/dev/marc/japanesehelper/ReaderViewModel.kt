@@ -12,13 +12,11 @@ import dev.marc.japanesehelper.core.text.Breakdown
 import dev.marc.japanesehelper.core.text.DictEntry
 import dev.marc.japanesehelper.core.text.GrammarPoint
 import dev.marc.japanesehelper.core.text.JapaneseAnalyzer
-import dev.marc.japanesehelper.core.text.Kana
 import dev.marc.japanesehelper.core.text.Lang
 import dev.marc.japanesehelper.core.archive.ArchiveException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,6 +67,12 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
 
     private val names = CharacterNames.shared(app)
     val characterNames: StateFlow<Set<String>> = names.all
+
+    private val analysis = BubbleAnalysis(dictionary, names)
+
+    /** Étude case par case en cours ; null pendant la lecture normale. */
+    private val _panelStudy = MutableStateFlow<PanelStudy?>(null)
+    val panelStudy: StateFlow<PanelStudy?> = _panelStudy.asStateFlow()
 
     private val _source = MutableStateFlow<PageSource?>(null)
     val source: StateFlow<PageSource?> = _source.asStateFlow()
@@ -152,6 +156,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 cleanup.join()
                 val newSource = PageSource.open(getApplication(), uris)
+                dropPanels()
                 _source.value?.close()
                 resetDetections()
                 clearSelection()
@@ -204,11 +209,42 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         _cameraOpen.value = false
     }
 
+    /** Passe à l'étude case par case, à partir de la page affichée. */
+    fun openPanels() {
+        val source = _source.value ?: return
+        clearSelection()
+        // L'étude prépare elle-même ses pages : pas de détection concurrente
+        detectJob?.cancel()
+        pending.clear()
+        detecting = null
+        _panelStudy.value = PanelStudy(
+            source, currentPage, viewModelScope, engine, analysis, ::translated,
+            known = { _detections.value[it] },
+            onDetected = { page, dets -> _detections.update { it + (page to dets) } },
+            onPage = ::setCurrentPage,
+            onError = ::report,
+        )
+    }
+
+    /** Revient à la lecture, sur la page étudiée. */
+    fun closePanels() {
+        val study = _panelStudy.value ?: return
+        study.close()
+        _panelStudy.value = null
+        _jumpTo.value = study.position.value.page
+    }
+
+    private fun dropPanels() {
+        _panelStudy.value?.close()
+        _panelStudy.value = null
+    }
+
     fun jumpDone() {
         _jumpTo.value = null
     }
 
     fun close() {
+        dropPanels()
         _source.value?.close()
         _source.value = null
         archive = null
@@ -247,7 +283,7 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { dets -> _detections.update { it + (page to dets) } }
                 .onFailure {
                     when (it) {
-                        is kotlinx.coroutines.CancellationException -> throw it
+                        is CancellationException -> throw it
                         // Interrompue par une lecture de bulle : reprise ensuite
                         is OcrEngine.Interrupted -> pending.putIfAbsent(page, bitmap)
                         else -> report(R.string.error_detect, it)
@@ -275,20 +311,20 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Découpe le texte lu, puis complète avec le dictionnaire. */
     private suspend fun analyze(detection: Detection, text: String) {
-        val analysis = withContext(Dispatchers.Default) { JapaneseAnalyzer.analyze(text, names.all.value) }
-        _selection.update { if (it?.detection == detection) it.copy(analysis = analysis) else it }
-        val readings = runCatching { withContext(Dispatchers.IO) { dictionary.await().readings(analysis) } }.getOrDefault(emptyMap())
-        _selection.update { if (it?.analysis == analysis) it.copy(readings = readings) else it }
-        runCatching { withContext(Dispatchers.IO) { Breakdown.of(analysis, dictionary.await(), readings) } }
-            .onSuccess { b -> _selection.update { if (it?.analysis == analysis) it.copy(breakdown = b) else it } }
-            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it else report(R.string.error_lookup, it) }
+        try {
+            analysis.analyze(text) { change -> _selection.update { if (it?.detection == detection) change(it) else it } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            report(R.string.error_lookup, e)
+        }
     }
 
     /** Retient [name] comme nom de personnage, ou l'oublie, et redécoupe la bulle ouverte. */
     fun setName(name: String, known: Boolean) {
         runCatching { if (known) names.add(name) else names.remove(name) }.onFailure { return report(R.string.error_names, it) }
+        _panelStudy.value?.nameChanged(name)
         val sel = _selection.value ?: return
         val text = (sel.text as? BubbleText.Done)?.text ?: return
         ocrJob?.cancel()
@@ -307,27 +343,10 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         }
         _selection.value = sel.copy(word = index, wordInfo = null, grammar = null)
         viewModelScope.launch {
-            val info = runCatching { lookupWord(analysis, index) }
+            val info = runCatching { this@ReaderViewModel.analysis.lookupWord(analysis, index) }
                 .onFailure { report(R.string.error_lookup, it) }.getOrNull() ?: return@launch
             _selection.update { if (it?.analysis == analysis && it.word == index) it.copy(wordInfo = info) else it }
         }
-    }
-
-    private suspend fun lookupWord(analysis: Analysis, index: Int): WordInfo = withContext(Dispatchers.IO) {
-        val dict = dictionary.await()
-        val word = analysis.words[index]
-        val hits = analysis.lookupKeys(index)
-            .map { LookupResult(it, dict.lookup(it)) }
-            .filter { it.entries.isNotEmpty() }
-        // Autres découpages utiles seulement pour un nom composé (中尊寺金色堂 -> 中尊寺) ;
-        // pour un verbe conjugué, 備え (nom) à côté de 備える n'apporterait que de la confusion
-        val compound = hits.firstOrNull()?.key?.let { it.length > word.surface.length && it != word.lemma } == true
-        val results = if (compound) hits else hits.take(1)
-        // Kanji de la forme trouvée (ou du mot tel qu'écrit)
-        val written = results.firstOrNull()?.let { r -> r.entries.first().kanji.firstOrNull { Kana.hasKanji(it) } ?: r.key }
-            ?: analysis.words[index].surface
-        val kanji = written.filter(Kana::isKanji).toSet().mapNotNull { dict.kanji(it.toString()) }
-        WordInfo(results, kanji)
     }
 
     /** Traduit la bulle sélectionnée (DeepL), dans la langue des explications. */
@@ -337,11 +356,14 @@ class ReaderViewModel(app: Application) : AndroidViewModel(app) {
         if (sel.translation is BubbleText.Reading || sel.translation is BubbleText.Done) return
         _selection.value = sel.copy(translation = BubbleText.Reading)
         viewModelScope.launch {
-            val result = runCatching { DeepL.translate(text, lang) }
-                .fold({ BubbleText.Done(it) }, { BubbleText.Failed(it.message ?: it.toString()) })
+            val result = translated(text, lang)
             _selection.update { if (it?.detection == sel.detection) it.copy(translation = result) else it }
         }
     }
+
+    private suspend fun translated(text: String, lang: Lang): BubbleText =
+        runCatching { DeepL.translate(text, lang) }
+            .fold({ BubbleText.Done(it) }, { BubbleText.Failed(it.message ?: it.toString()) })
 
     /** Point de grammaire touché : mis en évidence dans la phrase (re-toucher l'enlève). */
     fun selectGrammar(point: GrammarPoint) {
