@@ -8,6 +8,7 @@ import dev.marc.japanesehelper.core.text.Kana
 import dev.marc.japanesehelper.core.text.Lang
 import dev.marc.japanesehelper.core.text.Sense
 import dev.marc.japanesehelper.core.text.WordDictionary
+import dev.marc.japanesehelper.core.text.WordFrequency
 import dev.marc.japanesehelper.core.text.WordKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -37,7 +38,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : WordDicti
 
     /**
      * Entrées dont une forme est exactement [text], les plus courantes d'abord. Entre homophones écrits en
-     * kana : ceux qui s'écrivent d'habitude ainsi, puis selon la fréquence du kanji (買う avant 飼う).
+     * kana : ceux qui s'écrivent d'habitude ainsi, puis selon la fréquence du mot (買う avant 飼う, 普通 avant 不通).
      */
     override fun lookup(text: String, limit: Int): List<DictEntry> =
         db.rawQuery(
@@ -46,7 +47,10 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : WordDicti
                WHERE f.text = ? GROUP BY e.id ORDER BY r, ${if (Kana.hasKanji(text)) "" else "$HOMOPHONES, "}e.id LIMIT ?""",
             arrayOf(text, limit.toString()),
         ).use { c ->
-            buildList { while (c.moveToNext()) add(entry(c)) }
+            val found = buildList { while (c.moveToNext()) add(entry(c) to c.getInt(7)) }
+            if (Kana.hasKanji(text)) return found.map { it.first }
+            val usuallyKana = { e: DictEntry -> e.kanji.isEmpty() || e.senses.any { "uk" in it.misc } }
+            found.sortedWith(compareBy({ it.second }, { (e, _) -> if (usuallyKana(e)) 0 else e.frequency ?: Int.MAX_VALUE })).map { it.first }
         }
 
     /** Entrée JMdict [id], ou null si elle a disparu du dictionnaire. */
@@ -62,7 +66,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) : WordDicti
         senses = senses(c.getString(3)),
         sensesFr = c.getString(4)?.let(::senses).orEmpty(),
         common = c.getInt(5) == 1,
-        frequency = c.intOrNull(6),
+        frequency = WordFrequency.of(c.getLong(0), c.intOrNull(6)),
     )
 
     /**

@@ -186,6 +186,7 @@
     <string name="about_license">Licence : %s</string>
     <string name="credit_jmdict">Dictionnaire japonais et dictionnaire des kanji. Propriété de l\'Electronic Dictionary Research and Development Group, utilisés conformément à sa licence.</string>
     <string name="credit_jmdict_simplified">Version JSON de JMdict et KANJIDIC2.</string>
+    <string name="credit_wordfreq">Fréquence des mots, dont est tiré l\'ordre des homophones (sous-titres OpenSubtitles, Google Books Ngrams, Wikipédia…).</string>
     <string name="credit_manga_ocr">Modèle de reconnaissance du texte des mangas.</string>
     <string name="credit_detector">Modèle de détection des bulles et du texte.</string>
     <string name="credit_kuromoji">Analyse morphologique du japonais.</string>
