@@ -188,6 +188,7 @@ fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource)
         selection?.let { sel ->
             val cards by study.cards.collectAsStateWithLifecycle()
             val furigana by study.furigana.collectAsStateWithLifecycle()
+            val names by vm.characterNames.collectAsStateWithLifecycle()
             val knownReadings by study.knownReadings.collectAsStateWithLifecycle()
             StudySheet(
                 selection = sel,
@@ -199,6 +200,8 @@ fun ReaderScreen(vm: ReaderViewModel, study: StudyViewModel, source: PageSource)
                 furigana = furigana,
                 onFurigana = study::setFurigana,
                 knownReadings = knownReadings,
+                names = names,
+                onName = vm::setName,
                 learned = remember(cards) { cards.map { it.entryId }.toSet() },
                 onLearn = { entry, key -> study.learn(sel, entry, key) },
             )

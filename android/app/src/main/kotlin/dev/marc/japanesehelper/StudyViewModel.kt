@@ -8,6 +8,7 @@ import dev.marc.japanesehelper.core.study.Grade
 import dev.marc.japanesehelper.core.study.Schedule
 import dev.marc.japanesehelper.core.study.Srs
 import dev.marc.japanesehelper.core.text.Analysis
+import dev.marc.japanesehelper.core.text.DictEntry
 import dev.marc.japanesehelper.core.text.Furigana
 import dev.marc.japanesehelper.core.text.JapaneseAnalyzer
 import dev.marc.japanesehelper.core.text.Kana
@@ -152,7 +153,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         attempt {
             val answer = withContext(Dispatchers.IO) {
                 val dict = Dictionary.shared(getApplication())
-                val analysis = JapaneseAnalyzer.analyze(card.sentence)
+                val analysis = JapaneseAnalyzer.analyze(card.sentence, CharacterNames.shared(getApplication()).all.value)
                 CardAnswer(dict.entry(card.entryId), analysis, dict.readings(analysis))
             }
             // Comparaison sur la file entière : la même carte peut revenir après un oubli

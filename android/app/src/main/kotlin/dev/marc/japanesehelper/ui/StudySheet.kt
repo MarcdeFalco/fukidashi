@@ -31,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -52,16 +53,16 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.marc.japanesehelper.BubbleText
-import dev.marc.japanesehelper.DictEntry
 import dev.marc.japanesehelper.EInk
 import dev.marc.japanesehelper.KanjiInfo
 import dev.marc.japanesehelper.Selection
-import dev.marc.japanesehelper.Sense
 import dev.marc.japanesehelper.WordInfo
 import dev.marc.japanesehelper.core.text.Analysis
+import dev.marc.japanesehelper.core.text.DictEntry
 import dev.marc.japanesehelper.core.text.Furigana
 import dev.marc.japanesehelper.core.text.GrammarPoint
 import dev.marc.japanesehelper.core.text.Lang
+import dev.marc.japanesehelper.core.text.Sense
 import dev.marc.japanesehelper.core.text.text
 import androidx.compose.ui.res.stringResource
 import dev.marc.japanesehelper.R
@@ -73,7 +74,7 @@ import dev.marc.japanesehelper.core.text.WordKind
 
 /** Couleur d'un mot selon sa nature, pour lire la structure de la phrase d'un coup d'œil. */
 @Composable
-private fun kindColor(kind: WordKind): Color {
+internal fun kindColor(kind: WordKind): Color {
     val dark = MaterialTheme.colorScheme.background.let { it.red + it.green + it.blue < 1.5f }
     return when (kind) {
         WordKind.VERB -> if (dark) Color(0xFF82B1FF) else Color(0xFF1565C0)
@@ -85,6 +86,10 @@ private fun kindColor(kind: WordKind): Color {
         else -> MaterialTheme.colorScheme.onSurface
     }
 }
+
+private const val TAB_SENTENCE = 0
+private const val TAB_WORD = 1
+private const val TAB_GRAMMAR = 2
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -105,14 +110,24 @@ fun StudySheet(
     learned: Set<Long> = emptySet(),
     /** Ajoute une entrée à « Mes mots », avec la forme sous laquelle elle a été trouvée. */
     onLearn: (DictEntry, String) -> Unit = { _, _ -> },
+    /** Noms de personnages retenus ; [onName] en ajoute (true) ou en oublie un (false). */
+    names: Set<String> = emptySet(),
+    onName: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     val lang = contentLang()
     val label: (String) -> String = { tagLabel(it, lang) }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     // Mots dont on a demandé la lecture dans cette bulle
     var revealed by remember(selection.analysis) { mutableStateOf(emptySet<Int>()) }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Types de phrase : à deviner d'abord, bulle après bulle
+    var typesShown by remember(selection.analysis) { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableIntStateOf(TAB_SENTENCE) }
     val clipboard = LocalClipboardManager.current
+    // Un mot touché ouvre sa fiche ; touché de nouveau, on revient à la phrase
+    val openWord: (Int) -> Unit = { i ->
+        tab = if (selection.word == i && tab == TAB_WORD) TAB_SENTENCE else TAB_WORD
+        if (selection.word != i || tab == TAB_SENTENCE) onWord(i)
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -134,11 +149,12 @@ fun StudySheet(
                         Text(text.text, fontSize = 24.sp)
                         Loading(stringResource(R.string.study_analyzing))
                     } else {
-                        val highlight = analysis.grammar.filter { it.point == selection.grammar }.map { it.first..it.last }
+                        val highlight = analysis.grammar.filter { it.point == selection.grammar }.map { it.first..it.last } +
+                            if (typesShown && tab == TAB_SENTENCE) analysis.sentences.flatMap { it.clues } else emptyList()
                         // Lecture masquée : un premier toucher la montre, le suivant ouvre la fiche du mot
                         Sentence(analysis, selection.readings, selection.word, highlight, hidden) { i ->
                             revealed = revealed + i
-                            if (i !in hidden) onWord(i)
+                            if (i !in hidden) openWord(i)
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
@@ -157,14 +173,24 @@ fun StudySheet(
                     }
                     if (analysis != null) {
                         TabRow(selectedTabIndex = tab) {
-                            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.study_tab_word)) })
-                            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.study_tab_grammar, analysis.grammar.distinctBy { it.point }.size)) })
+                            Tab(selected = tab == TAB_SENTENCE, onClick = { tab = TAB_SENTENCE }, text = { Text(stringResource(R.string.study_tab_sentence)) })
+                            Tab(selected = tab == TAB_WORD, onClick = { tab = TAB_WORD }, text = { Text(stringResource(R.string.study_tab_word)) })
+                            Tab(selected = tab == TAB_GRAMMAR, onClick = { tab = TAB_GRAMMAR }, text = { Text(stringResource(R.string.study_tab_grammar, analysis.grammar.distinctBy { it.point }.size)) })
                         }
                         // Seul le contenu de l'onglet défile : la phrase reste visible
                         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                             Spacer(Modifier.height(12.dp))
                             when (tab) {
-                                0 -> WordTab(analysis, hidden.isNotEmpty(), selection.word, selection.wordInfo, selection.readings, lang, label, learned, onLearn)
+                                TAB_SENTENCE -> SentenceTab(analysis, selection.breakdown, selection.readings, hidden, lang, typesShown, { typesShown = !typesShown }, openWord)
+                                TAB_WORD -> {
+                                    WordTab(analysis, hidden.isNotEmpty(), selection.word, selection.wordInfo, selection.readings, lang, label, learned, onLearn)
+                                    selection.word?.let { i ->
+                                        CharacterName(analysis, i, names) { name, known ->
+                                            tab = TAB_SENTENCE
+                                            onName(name, known)
+                                        }
+                                    }
+                                }
                                 else -> GrammarTab(analysis, selection.grammar, lang, onGrammar)
                             }
                             Spacer(Modifier.height(24.dp))
@@ -178,7 +204,7 @@ fun StudySheet(
 }
 
 @Composable
-private fun Loading(label: String) {
+internal fun Loading(label: String) {
     Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         Spacer(Modifier.width(12.dp))
@@ -186,11 +212,69 @@ private fun Loading(label: String) {
     }
 }
 
-/** Lecture du mot [i], corrigée par JMdict au besoin. */
-private fun rubyOf(analysis: Analysis, readings: Map<Int, String>, i: Int): List<Ruby> =
-    analysis.words[i].let { w -> readings[i]?.let { Furigana.align(w.surface, it) } ?: w.furigana }
+/**
+ * Nom de personnage que l'analyse ne connaît pas. S'il est déjà repéré, un toucher le retient ; sinon
+ * on montre ses caractères dans la bulle, car un nom haché (よ + つば) déborde du mot touché.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CharacterName(analysis: Analysis, index: Int, names: Set<String>, onName: (String, Boolean) -> Unit) {
+    val word = analysis.words[index]
+    var choosing by remember(analysis, index) { mutableStateOf(false) }
+    val found = word.name
+    Spacer(Modifier.height(8.dp))
+    when (found) {
+        null -> TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.name_question)) }
+        in names -> TextButton(onClick = { onName(found, false) }) { Text(stringResource(R.string.name_forget, found)) }
+        else -> Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onName(found, true) }) { Text(stringResource(R.string.name_keep, found)) }
+            TextButton(onClick = { choosing = true }) { Text(stringResource(R.string.name_other)) }
+        }
+    }
+    if (!choosing) return
+    val start = analysis.words.take(index).sumOf { it.surface.length }
+    var range by remember { mutableStateOf(start until start + word.surface.length) }
+    // Premier toucher : début du nom ; second : fin
+    var first by remember { mutableStateOf<Int?>(null) }
+    val name = analysis.text.substring(range).trim()
+    AlertDialog(
+        onDismissRequest = { choosing = false },
+        title = { Text(stringResource(R.string.name_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.name_hint))
+                FlowRow(Modifier.padding(top = 12.dp)) {
+                    analysis.text.forEachIndexed { i, c ->
+                        Text(
+                            c.toString(), fontSize = 28.sp,
+                            modifier = Modifier
+                                .background(if (i in range) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                                .clickable(enabled = c.isLetter()) {
+                                    val f = first
+                                    range = if (f == null) i..i else minOf(f, i)..maxOf(f, i)
+                                    first = if (f == null) i else null
+                                }
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.length in 2..12 && name.all { it.isLetter() }, onClick = { choosing = false; onName(name, true) }) {
+                Text(stringResource(R.string.name_keep, name))
+            }
+        },
+        dismissButton = { TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.name_cancel)) } },
+    )
+}
 
-/** La phrase, mot par mot, avec furigana (des points pour les lectures masquées, [hidden]) ; chaque mot se touche. */
+/** Lecture du mot [i], corrigée par JMdict au besoin ; des points si elle est masquée. */
+internal fun rubyOf(analysis: Analysis, readings: Map<Int, String>, i: Int, hidden: Boolean = false): List<Ruby> =
+    analysis.words[i].let { w -> readings[i]?.let { Furigana.align(w.surface, it) } ?: w.furigana }
+        .map { if (hidden && it.reading != null) it.copy(reading = "・".repeat(it.text.length)) else it }
+
+/** La phrase, mot par mot, avec furigana ; chaque mot se touche. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Sentence(
@@ -216,9 +300,7 @@ private fun Sentence(
                     .then(if (word.isClickable) Modifier.clickable { onWord(i) } else Modifier)
                     .padding(horizontal = 2.dp),
             ) {
-                val parts = rubyOf(analysis, readings, i)
-                    .map { if (i in hidden && it.reading != null) it.copy(reading = "・".repeat(it.text.length)) else it }
-                RubyText(parts, kindColor(word.kind), 26.sp)
+                RubyText(rubyOf(analysis, readings, i, i in hidden), kindColor(word.kind), 26.sp)
             }
         }
     }
@@ -463,6 +545,7 @@ private fun GrammarTab(analysis: Analysis, selected: GrammarPoint?, lang: Lang, 
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.height(4.dp))
+                p.form(lang)?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
                 Text(text.explanation, style = MaterialTheme.typography.bodyMedium)
                 text.exampleJa?.let {
                     Text(stringResource(R.string.grammar_example, "$it ${text.exampleTranslation.orEmpty()}"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

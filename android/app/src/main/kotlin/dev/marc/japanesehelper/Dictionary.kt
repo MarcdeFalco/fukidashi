@@ -3,8 +3,11 @@ package dev.marc.japanesehelper
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import dev.marc.japanesehelper.core.text.Analysis
+import dev.marc.japanesehelper.core.text.DictEntry
 import dev.marc.japanesehelper.core.text.Kana
 import dev.marc.japanesehelper.core.text.Lang
+import dev.marc.japanesehelper.core.text.Sense
+import dev.marc.japanesehelper.core.text.WordDictionary
 import dev.marc.japanesehelper.core.text.WordKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -12,20 +15,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
-
-/** Un sens d'une entrée : gloses + natures et remarques (codes JMdict). */
-data class Sense(val glosses: List<String>, val pos: List<String>, val misc: List<String>, val info: List<String>)
-
-data class DictEntry(
-    val id: Long,
-    val kanji: List<String>,
-    val kana: List<String>,
-    /** Lectures marquées « courantes » dans JMdict. */
-    val commonKana: List<String>,
-    val senses: List<Sense>,
-    val sensesFr: List<Sense>,
-    val common: Boolean,
-)
 
 data class KanjiInfo(
     val literal: String,
@@ -39,19 +28,22 @@ data class KanjiInfo(
 )
 
 /** JMdict + KANJIDIC (export/build_dictionary.py), en lecture seule. */
-class Dictionary private constructor(private val db: SQLiteDatabase) {
+class Dictionary private constructor(private val db: SQLiteDatabase) : WordDictionary {
     private val tags: Map<String, String> by lazy {
         db.rawQuery("SELECT name, description FROM tag", null).use { c ->
             buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) }
         }
     }
 
-    /** Entrées dont une forme écrite est exactement [text], les plus courantes d'abord. */
-    fun lookup(text: String, limit: Int = 6): List<DictEntry> =
+    /**
+     * Entrées dont une forme est exactement [text], les plus courantes d'abord. Entre homophones écrits en
+     * kana : ceux qui s'écrivent d'habitude ainsi, puis selon la fréquence du kanji (買う avant 飼う).
+     */
+    override fun lookup(text: String, limit: Int): List<DictEntry> =
         db.rawQuery(
-            """SELECT e.id, e.kanji, e.kana, e.senses_en, e.senses_fr, e.common, MIN(f.rank) AS r
+            """SELECT e.id, e.kanji, e.kana, e.senses_en, e.senses_fr, e.common, $FREQUENCY AS freq, MIN(f.rank) AS r
                FROM form f JOIN entry e ON e.id = f.entry_id
-               WHERE f.text = ? GROUP BY e.id ORDER BY r, e.id LIMIT ?""",
+               WHERE f.text = ? GROUP BY e.id ORDER BY r, ${if (Kana.hasKanji(text)) "" else "$HOMOPHONES, "}e.id LIMIT ?""",
             arrayOf(text, limit.toString()),
         ).use { c ->
             buildList { while (c.moveToNext()) add(entry(c)) }
@@ -59,7 +51,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
 
     /** Entrée JMdict [id], ou null si elle a disparu du dictionnaire. */
     fun entry(id: Long): DictEntry? =
-        db.rawQuery("SELECT id, kanji, kana, senses_en, senses_fr, common FROM entry WHERE id = ?", arrayOf(id.toString()))
+        db.rawQuery("SELECT id, kanji, kana, senses_en, senses_fr, common, $FREQUENCY FROM entry e WHERE id = ?", arrayOf(id.toString()))
             .use { c -> if (c.moveToFirst()) entry(c) else null }
 
     private fun entry(c: android.database.Cursor) = DictEntry(
@@ -70,6 +62,7 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
         senses = senses(c.getString(3)),
         sensesFr = c.getString(4)?.let(::senses).orEmpty(),
         common = c.getInt(5) == 1,
+        frequency = c.intOrNull(6),
     )
 
     /**
@@ -139,6 +132,11 @@ class Dictionary private constructor(private val db: SQLiteDatabase) {
 
     companion object {
         private const val ASSET = "models/dictionary.db"
+
+        /** Rang de fréquence du premier kanji de l'entrée ; e.kanji commence par [["買う", … */
+        private const val FREQUENCY = "(SELECT k.freq FROM kanji k WHERE k.literal = substr(e.kanji, 4, 1))"
+        private const val HOMOPHONES =
+            "CASE WHEN e.kanji = '[]' OR instr(e.senses_en, '\"uk\"') > 0 THEN 0 ELSE COALESCE(freq, 9999) END"
 
         private val mutex = Mutex()
         private var instance: Dictionary? = null
